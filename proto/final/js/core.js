@@ -45,6 +45,10 @@
     return String(Math.round(p));
   };
   OR.norm = function (s) { return String(s == null ? '' : s).toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim(); };
+  /* Strip invisible / junk characters (zero-width, BOM, soft hyphen, private-use area) at render time. */
+  OR.cleanJunk = function (s) {
+    return String(s == null ? '' : s).replace(/[\u200B-\u200D\uFEFF\u00AD\uE000-\uF8FF]/g, '');
+  };
 
   const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
   OR.dateRu = function (iso) {
@@ -288,6 +292,9 @@
     try { localStorage.setItem(UI_KEY, JSON.stringify(OR.ui)); } catch (e) { /* ignore */ }
     return OR.ui;
   };
+  OR.uiStored = function () {
+    try { return localStorage.getItem(UI_KEY) != null; } catch (e) { return true; }
+  };
 
   /* ---------- storage: progress ---------- */
   const PROGRESS_KEY = 'ranobe:progress';
@@ -317,8 +324,9 @@
 
   /* ---------- storage: local library (client-only "account" actions on the book page) ----------
    * ranobe:library = { "<bookId>": { status:'reading'|'planned'|'done'|'dropped'|null, liked:boolean,
-   *                                  rating:1..10|null, following:boolean, note:string, at:number } }
-   * No server, no fake counters: everything lives in this browser only. Empty entries are removed. */
+   *                                  rating:1..10|null, note:string, at:number } }
+   * No server, no fake counters: everything lives in this browser only. Empty entries are removed.
+   * «Следить» is a not-yet-implemented ("скоро") control and is NOT stored here. */
   const LIBRARY_KEY = 'ranobe:library';
   const LIB_STATUSES = ['reading', 'planned', 'done', 'dropped'];
   const LIB_NOTE_MAX = 2000;
@@ -331,7 +339,6 @@
         status: LIB_STATUSES.indexOf(r.status) >= 0 ? r.status : null,
         liked: !!r.liked,
         rating: (Number.isInteger(rating) && rating >= 1 && rating <= 10) ? rating : null,
-        following: !!r.following,
         note: typeof r.note === 'string' ? r.note.slice(0, LIB_NOTE_MAX) : '',
         at: Number(r.at) || 0
       };
@@ -354,7 +361,7 @@
       return all[Number(bookId)] || null;
     },
     isEmpty: function (e) {
-      return !e || (!e.status && !e.liked && e.rating == null && !e.following && !String(e.note || '').trim());
+      return !e || (!e.status && !e.liked && e.rating == null && !String(e.note || '').trim());
     },
     save: function (bookId, patch) {
       const id = Number(bookId);
@@ -371,6 +378,55 @@
       all[id] = next;
       try { localStorage.setItem(LIBRARY_KEY, JSON.stringify(all)); } catch (e) { /* ignore */ }
       return next;
+    }
+  };
+
+  /* ---------- storage: local comments (client-only composer on book / chapter comments) ----------
+   * ranobe:local-comments = { "book:81": [ {id, userName:'Вы', text, isSpoiler, createdAt, score:0, local:true} ],
+   *                            "chapter:8732": [ ... ] } */
+  const LOCAL_COMMENTS_KEY = 'ranobe:local-comments';
+  OR.LOCAL_COMMENTS_KEY = LOCAL_COMMENTS_KEY;
+  OR.localComments = {
+    loadAll: function () {
+      let raw = null;
+      try { raw = JSON.parse(localStorage.getItem(LOCAL_COMMENTS_KEY) || 'null'); } catch (e) { raw = null; }
+      return (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    },
+    list: function (key) {
+      if (!key) return [];
+      const arr = OR.localComments.loadAll()[key];
+      if (!Array.isArray(arr)) return [];
+      return arr.filter(function (it) {
+        return it && typeof it === 'object' && typeof it.text === 'string' && it.text.trim() && it.id != null;
+      });
+    },
+    add: function (key, data) {
+      if (!key || !data || !String(data.text || '').trim()) return null;
+      const all = OR.localComments.loadAll();
+      const arr = Array.isArray(all[key]) ? all[key].slice() : [];
+      const item = {
+        id: 'loc-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
+        userName: 'Вы',
+        text: String(data.text).slice(0, 4000),
+        isSpoiler: !!data.isSpoiler,
+        createdAt: new Date().toISOString(),
+        score: 0,
+        local: true
+      };
+      arr.push(item);
+      all[key] = arr;
+      try { localStorage.setItem(LOCAL_COMMENTS_KEY, JSON.stringify(all)); } catch (e) { /* ignore */ }
+      return item;
+    },
+    remove: function (key, id) {
+      if (!key || id == null) return false;
+      const all = OR.localComments.loadAll();
+      const arr = Array.isArray(all[key]) ? all[key] : [];
+      const next = arr.filter(function (it) { return String(it && it.id) !== String(id); });
+      if (next.length === arr.length) return false;
+      if (next.length) all[key] = next; else delete all[key];
+      try { localStorage.setItem(LOCAL_COMMENTS_KEY, JSON.stringify(all)); } catch (e) { /* ignore */ }
+      return true;
     }
   };
 
@@ -511,6 +567,7 @@
     let m;
     if (path === '/' || path === '') return { name: 'home', query: query };
     if (path === '/catalog') return { name: 'catalog', query: query };
+    if (path === '/top') return { name: 'top', query: query };
     m = path.match(/^\/book\/(\d+)\/chapter\/(\d+)\/?$/);
     if (m) return { name: 'reader', bookId: Number(m[1]), chapterId: Number(m[2]), query: query };
     m = path.match(/^\/book\/(\d+)\/?$/);

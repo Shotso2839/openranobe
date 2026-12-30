@@ -1,26 +1,64 @@
-/* OpenRanobe · final prototype — comment threads (book-level & chapter-level), read-only */
+/* OpenRanobe · final prototype — comment threads (book-level & chapter-level) + local composer */
 (function () {
   'use strict';
   const OR = window.OR;
 
   function cleanText(t) {
-    return String(t == null ? '' : t)
+    return OR.cleanJunk(String(t == null ? '' : t))
       .replace(/\[emoji[^\]]*\]/gi, '')
       .replace(/[ \t]+\n/g, '\n')
       .replace(/\n{3,}/g, '\n\n')
       .trim();
   }
 
-  function richHtml(text) {
-    const lines = cleanText(text).split('\n');
-    const parts = lines.map(function (line) {
+  function plainChunk(raw) {
+    if (!raw) return '';
+    return raw.split('\n').map(function (line) {
       const t = line.trim();
-      if (!t) return '';
-      if (t.charAt(0) === '>') return '<span class="c-quote">' + OR.esc(t) + '</span>';
+      if (t && t.charAt(0) === '>') return '<span class="c-quote">' + OR.esc(t) + '</span>';
       return OR.esc(line);
-    });
-    return parts.join('<br>');
+    }).join('<br>');
   }
+
+  /* Inline spoilers: ||...|| and [spoiler]...[/spoiler] (multi-line, several per comment); unclosed stay literal. */
+  const SPOILER_RE = /\[spoiler\]([\s\S]*?)\[\/spoiler\]|\|\|([\s\S]+?)\|\|/gi;
+  function richHtml(text) {
+    const src = cleanText(text);
+    let out = '', last = 0, m;
+    SPOILER_RE.lastIndex = 0;
+    while ((m = SPOILER_RE.exec(src))) {
+      out += plainChunk(src.slice(last, m.index));
+      const inner = String((m[1] != null ? m[1] : m[2]) || '').trim();
+      if (inner) {
+        out += '<span class="c-isp"><button type="button" class="c-isp-btn" data-isp-toggle aria-expanded="false" title="Показать скрытый текст">' +
+          OR.icon('eye') + 'Спойлер</button><span class="c-isp-txt" title="Нажмите, чтобы скрыть">' +
+          OR.esc(inner).replace(/\n/g, '<br>') + '</span></span>';
+      } else {
+        out += plainChunk(m[0]);
+      }
+      last = SPOILER_RE.lastIndex;
+    }
+    out += plainChunk(src.slice(last));
+    return out;
+  }
+
+  /* Always signed score text with a proper minus (U+2212), e.g. +4 / −10. */
+  function scoreText(n) {
+    const v = Math.round(Number(n) || 0);
+    return (v > 0 ? '+' : '\u2212') + Math.abs(v);
+  }
+
+  OR.composerHtml = function (key) {
+    return '<div class="cm-compose" data-cm-compose="' + OR.esc(key || '') + '">' +
+      '<textarea class="cm-input" rows="2" maxlength="4000" placeholder="Написать комментарий…" aria-label="Написать комментарий"></textarea>' +
+      '<div class="cm-compose-foot">' +
+        '<button type="button" class="cm-send" data-cm-send>' + OR.icon('arrow-right') + '<span>Отправить</span></button>' +
+        '<button type="button" class="cm-sp-toggle" data-cm-spoiler-toggle aria-pressed="false" title="Выделите текст и нажмите, чтобы спрятать фрагмент под спойлер; без выделения — скрыть весь комментарий">' +
+          OR.icon('eye') + '<span>Спойлер</span><i class="cm-sp-flag" data-cm-spoiler-flag hidden>весь комментарий</i></button>' +
+        '<span class="cm-compose-hint">' + OR.icon('lock') + 'Хранится в этом браузере</span>' +
+      '</div>' +
+    '</div>';
+  };
 
   function buildThreads(items) {
     const list = Array.isArray(items) ? items : [];
@@ -60,6 +98,7 @@
   const VISIBLE_REPLIES = 3;
   const REPLIES = ['ответ', 'ответа', 'ответов'];
   const BRANCHES = ['ветку', 'ветки', 'веток'];
+  const CM_FORMS = ['комментарий', 'комментария', 'комментариев'];
 
   function Comments(root, opts) {
     this.root = root;
@@ -69,11 +108,20 @@
     this.pageSize = (opts && opts.pageSize) || 15;
     this.emptyTitle = (opts && opts.emptyTitle) || 'Пока нет обсуждения';
     this.emptyText = (opts && opts.emptyText) || 'Здесь появятся комментарии читателей.';
+    this.key = (opts && opts.composerKey) || root.getAttribute('data-cm-key') || '';
     this.items = []; this.total = 0; this.threads = [];
     this.sort = 'new'; this.shown = this.pageSize; this.mode = 'loading';
     this.open = new Set(); this.spoilers = new Set(); this.expanded = new Set();
+    this.wholeSpoiler = false;
+    this._delTimer = null;
     const self = this;
     root.addEventListener('click', function (e) { self.onClick(e); });
+    root.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && e.target.closest && e.target.closest('.cm-input')) {
+        e.preventDefault();
+        self.send();
+      }
+    });
   }
 
   Comments.prototype.syncSort = function () {
@@ -97,11 +145,11 @@
   };
 
   Comments.prototype.setEmpty = function (title, text) {
+    if (title) this.emptyTitle = title;
+    if (text) this.emptyText = text;
+    this.items = []; this.total = 0; this.threads = [];
     this.mode = 'empty';
-    this.listEl.innerHTML =
-      '<div class="cm-empty">' + OR.icon('inbox') + '<b>' + OR.esc(title || this.emptyTitle) + '</b><span>' + OR.esc(text || this.emptyText) + '</span></div>';
-    this.footEl.innerHTML = '';
-    if (this.totalEl) this.totalEl.textContent = '0 комментариев';
+    this.render();
   };
 
   Comments.prototype.setData = function (items, total) {
@@ -126,10 +174,12 @@
 
   Comments.prototype.itemHtml = function (it, depth) {
     const deleted = !!it.isDeleted;
+    const isLocal = !!it.local;
+    const key = String(it.id);
     const name = deleted ? 'Удалённый комментарий' : (it.userName || 'Читатель');
     const av = deleted
       ? '<span class="av av-del" aria-hidden="true">' + OR.icon('x') + '</span>'
-      : OR.avatarHtml(it);
+      : (isLocal ? '<span class="av av-me" aria-hidden="true">Вы</span>' : OR.avatarHtml(it));
     const score = Number(it.score) || 0;
     let body;
     if (deleted) {
@@ -137,46 +187,71 @@
     } else {
       const text = cleanText(it.text);
       const long = text.length > CLAMP_LEN;
-      const isOpen = this.open.has(it.id);
-      const spoilerOn = !!it.isSpoiler && !this.spoilers.has(it.id);
+      const isOpen = this.open.has(key);
+      const spoilerOn = !!it.isSpoiler && !this.spoilers.has(key);
       if (spoilerOn) {
         body = '<div class="c-spoiler"><span class="c-spoiler-lbl">' + OR.icon('eye') + 'Спойлер</span>' +
           '<span class="c-spoiler-hint">Комментарий скрыт, чтобы не испортить впечатление</span>' +
-          '<button type="button" class="c-btn c-btn-sp" data-cm-spoiler="' + it.id + '">Показать спойлер</button></div>';
+          '<button type="button" class="c-btn c-btn-sp" data-cm-spoiler="' + OR.esc(key) + '">Показать спойлер</button></div>';
       } else {
         body = '<div class="c-text' + (long && !isOpen ? ' is-clamped' : '') + '">' + richHtml(text) + '</div>';
-        if (long) body += '<button type="button" class="c-btn c-more" data-cm-open="' + it.id + '">' + (isOpen ? 'Свернуть' : 'Читать полностью') + '</button>';
+        if (long) body += '<button type="button" class="c-btn c-more" data-cm-open="' + OR.esc(key) + '">' + (isOpen ? 'Свернуть' : 'Читать полностью') + '</button>';
       }
     }
-    const cls = 'c-item' + (depth > 0 ? ' is-reply' : '') + (deleted ? ' is-deleted' : '');
+    const cls = 'c-item' + (depth > 0 ? ' is-reply' : '') + (deleted ? ' is-deleted' : '') + (isLocal ? ' is-local' : '');
     const style = depth > 0 ? ' style="--d:' + depth + '"' : '';
-    return '<article class="' + cls + '" data-id="' + it.id + '"' + style + '>' + av +
+    return '<article class="' + cls + '" data-id="' + OR.esc(key) + '"' + (isLocal ? ' data-local="1"' : '') + style + '>' + av +
       '<div class="c-main"><div class="c-head"><span class="c-name">' + OR.esc(name) + '</span>' +
+      (isLocal ? '<span class="c-badge-local" title="Хранится только в этом браузере">локально</span>' : '') +
       '<span class="c-date">' + OR.esc(OR.dateRu(it.createdAt)) + '</span>' +
-      (score !== 0 && !deleted ? '<span class="c-score' + (score < 0 ? ' is-neg' : '') + '" title="Оценка комментария">' + (score > 0 ? '+' : '') + score + '</span>' : '') +
+      (score !== 0 && !deleted ? '<span class="c-score' + (score < 0 ? ' is-neg' : '') + '" title="Оценка комментария">' + scoreText(score) + '</span>' : '') +
+      (isLocal && !deleted ? '<button type="button" class="c-del" data-cm-del="' + OR.esc(key) + '" title="Удалить комментарий" aria-label="Удалить комментарий">×</button>' : '') +
       '</div><div class="c-body">' + body + '</div></div></article>';
+  };
+
+  Comments.prototype.locals = function () {
+    return this.key ? OR.localComments.list(this.key) : [];
+  };
+
+  Comments.prototype.localHtml = function (locals) {
+    const self = this;
+    return locals.slice().reverse().map(function (it) {
+      return '<div class="c-thread c-thread-local">' + self.itemHtml(it, 0) + '</div>';
+    }).join('');
   };
 
   Comments.prototype.render = function () {
     const self = this;
+    const locals = this.locals();
+    const localHtml = this.localHtml(locals);
+    const totalAll = (this.mode === 'ready' ? this.total : 0) + locals.length;
+    if (this.totalEl) this.totalEl.textContent = OR.num(totalAll) + '\u00A0' + OR.plural(totalAll, CM_FORMS);
+    if (this.mode === 'empty') {
+      this.listEl.innerHTML = localHtml +
+        '<div class="cm-empty' + (locals.length ? ' cm-empty-sm' : '') + '">' + OR.icon('inbox') +
+        '<b>' + OR.esc(this.emptyTitle) + '</b><span>' + OR.esc(this.emptyText) + '</span></div>';
+      this.footEl.innerHTML = '';
+      this.syncSort();
+      return;
+    }
+    if (this.mode !== 'ready') return;
     const sorted = this.sorted();
     const visible = sorted.slice(0, this.shown);
-    const totalLabel = OR.num(this.total) + '\u00A0' + OR.plural(this.total, ['комментарий', 'комментария', 'комментариев']);
-    if (this.totalEl) this.totalEl.textContent = totalLabel;
 
-    let html = '';
+    let html = localHtml;
     visible.forEach(function (t) {
       html += '<div class="c-thread">' + self.itemHtml(t.root, 0);
       const replies = t.replies;
       if (replies.length) {
-        const expanded = self.expanded.has(t.root.id);
+        const rootKey = String(t.root.id);
+        const expanded = self.expanded.has(rootKey);
         const limit = expanded ? replies.length : VISIBLE_REPLIES;
         replies.slice(0, limit).forEach(function (r) { html += self.itemHtml(r.it, Math.min(r.depth, 4)); });
         if (replies.length > limit) {
           const rest = replies.length - limit;
-          html += '<button type="button" class="c-btn c-morereplies" data-cm-replies="' + t.root.id + '">Показать ещё ' + rest + '\u00A0' + OR.plural(rest, REPLIES) + OR.icon('chev-down') + '</button>';
+          html += '<button type="button" class="c-btn c-morereplies" data-cm-replies="' + OR.esc(rootKey) + '">Показать ещё ' + rest + '\u00A0' + OR.plural(rest, REPLIES) + OR.icon('chev-down') + '</button>';
         } else if (expanded && replies.length > VISIBLE_REPLIES) {
-          html += '<button type="button" class="c-btn c-morereplies" data-cm-replies="' + t.root.id + '">Свернуть ответы' + OR.icon('chev-down', 'rot') + '</button>';
+          html += '<button type="button" class="c-btn c-morereplies" data-cm-replies="' + OR.esc(rootKey) + '">Свернуть ответы' + OR.icon('chev-down', 'rot') + '</button>';
         }
       }
       html += '</div>';
@@ -190,7 +265,93 @@
     this.syncSort();
   };
 
+  /* ----- composer (client-only, localStorage ranobe:local-comments) ----- */
+  Comments.prototype.composerEl = function () { return this.root.querySelector('[data-cm-compose]'); };
+
+  Comments.prototype.setWholeFlag = function (on) {
+    this.wholeSpoiler = !!on;
+    const comp = this.composerEl();
+    if (!comp) return;
+    comp.classList.toggle('is-whole-spoiler', !!on);
+    const btn = comp.querySelector('[data-cm-spoiler-toggle]');
+    if (btn) { btn.classList.toggle('is-on', !!on); btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+    const flag = comp.querySelector('[data-cm-spoiler-flag]');
+    if (flag) flag.hidden = !on;
+  };
+
+  Comments.prototype.toggleComposerSpoiler = function () {
+    const comp = this.composerEl();
+    if (!comp) return;
+    const ta = comp.querySelector('.cm-input');
+    if (!ta) return;
+    const s = ta.selectionStart, e = ta.selectionEnd;
+    if (s != null && e != null && e > s) {
+      const val = ta.value;
+      const sel = val.slice(s, e);
+      ta.value = val.slice(0, s) + '||' + sel + '||' + val.slice(e);
+      const pos = s + 2 + sel.length + 2;
+      ta.focus();
+      try { ta.setSelectionRange(pos, pos); } catch (err) { /* ignore */ }
+    } else {
+      this.setWholeFlag(!this.wholeSpoiler);
+      ta.focus();
+    }
+  };
+
+  Comments.prototype.send = function () {
+    const comp = this.composerEl();
+    if (!comp || !this.key) return;
+    const ta = comp.querySelector('.cm-input');
+    if (!ta) return;
+    const text = ta.value.trim();
+    if (!text) { ta.focus(); return; }
+    const it = OR.localComments.add(this.key, { text: text, isSpoiler: this.wholeSpoiler });
+    if (!it) return;
+    ta.value = '';
+    this.setWholeFlag(false);
+    this.render();
+    ta.focus();
+  };
+
+  Comments.prototype.armDelete = function (btn) {
+    if (this._delTimer) clearTimeout(this._delTimer);
+    btn.setAttribute('data-confirm', '1');
+    btn.classList.add('is-confirm');
+    btn.textContent = 'Удалить?';
+    this._delTimer = setTimeout(function () {
+      if (btn.isConnected) {
+        btn.removeAttribute('data-confirm');
+        btn.classList.remove('is-confirm');
+        btn.textContent = '×';
+      }
+    }, 2600);
+  };
+
+  function toggleSet(set, v) { if (set.has(v)) set.delete(v); else set.add(v); }
+
   Comments.prototype.onClick = function (e) {
+    const isp = e.target.closest('[data-isp-toggle], .c-isp.is-open .c-isp-txt');
+    if (isp && this.root.contains(isp)) {
+      const chip = isp.closest('.c-isp');
+      if (!chip) return;
+      const open = chip.classList.toggle('is-open');
+      const btn = chip.querySelector('[data-isp-toggle]');
+      if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      return;
+    }
+    const del = e.target.closest('[data-cm-del]');
+    if (del && this.root.contains(del)) {
+      if (del.getAttribute('data-confirm') === '1') {
+        if (this._delTimer) { clearTimeout(this._delTimer); this._delTimer = null; }
+        OR.localComments.remove(this.key, del.getAttribute('data-cm-del'));
+        this.render();
+      } else {
+        this.armDelete(del);
+      }
+      return;
+    }
+    if (e.target.closest('[data-cm-send]')) { this.send(); return; }
+    if (e.target.closest('[data-cm-spoiler-toggle]')) { this.toggleComposerSpoiler(); return; }
     const t = e.target.closest('button');
     if (!t || !this.root.contains(t)) return;
     let changed = false;
@@ -200,16 +361,14 @@
     } else if (t.hasAttribute('data-cm-more')) {
       this.shown += this.pageSize; changed = true;
     } else if (t.hasAttribute('data-cm-open')) {
-      toggleSet(this.open, Number(t.getAttribute('data-cm-open'))); changed = true;
+      toggleSet(this.open, String(t.getAttribute('data-cm-open'))); changed = true;
     } else if (t.hasAttribute('data-cm-spoiler')) {
-      this.spoilers.add(Number(t.getAttribute('data-cm-spoiler'))); changed = true;
+      this.spoilers.add(String(t.getAttribute('data-cm-spoiler'))); changed = true;
     } else if (t.hasAttribute('data-cm-replies')) {
-      toggleSet(this.expanded, Number(t.getAttribute('data-cm-replies'))); changed = true;
+      toggleSet(this.expanded, String(t.getAttribute('data-cm-replies'))); changed = true;
     }
-    if (changed && this.mode === 'ready') this.render();
+    if (changed && (this.mode === 'ready' || this.mode === 'empty')) this.render();
   };
-
-  function toggleSet(set, v) { if (set.has(v)) set.delete(v); else set.add(v); }
 
   OR.Comments = Comments;
 })();

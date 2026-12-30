@@ -13,7 +13,8 @@
 
   const PALETTES = {
     hub: {
-      dark: { bg: '#111313', text: '#cecac3', head: '#cecac3', muted: '#a8a49d', faint: '#7f7c76', line: '#2b2f2f', surface: '#191c1c', surface2: '#222626', accent: '#ff9174', accentSoft: 'rgba(255,145,116,.15)', star: '#f6c05c', shadow: '0 18px 48px rgba(0,0,0,.42)', badge: 'rgba(10,12,12,.72)' },
+      /* Native (pre-Dark-Reader) reader palette: only the reader keeps these cool tokens; the rest of Hub stays warm. */
+      dark: { bg: '#151719', text: '#f2f3f5', head: '#ffffff', muted: '#a7adb6', faint: '#7e8792', line: '#2d323a', surface: '#181b20', surface2: '#20242a', accent: '#ff714c', accentSoft: 'rgba(255,113,76,.15)', star: '#f6c05c', shadow: '0 18px 48px rgba(0,0,0,.46)', badge: 'rgba(16,18,22,.72)' },
       light: { bg: '#FFFFFF', text: '#20242C', head: '#11141A', muted: '#626B78', faint: '#8A93A0', line: '#E3E6EB', surface: '#F4F5F7', surface2: '#ECEEF2', accent: '#D4491F', accentSoft: 'rgba(217,73,31,.10)', star: '#C48412', shadow: '0 18px 44px rgba(20,28,45,.16)', badge: 'rgba(11,13,16,.62)' },
       sepia: { bg: '#F3E7D3', text: '#3A2D1E', head: '#2A2015', muted: '#796852', faint: '#95846C', line: '#D9C8AB', surface: '#EBDDC5', surface2: '#E4D4B8', accent: '#B4491F', accentSoft: 'rgba(180,73,31,.11)', star: '#B07A12', shadow: '0 18px 44px rgba(74,52,24,.2)', badge: 'rgba(46,34,20,.6)' },
       black: { bg: '#000000', text: '#C9CCD1', head: '#ECEEF1', muted: '#8D949E', faint: '#666D77', line: '#1F2227', surface: '#0E0F12', surface2: '#16181C', accent: '#FF805C', accentSoft: 'rgba(255,113,76,.14)', star: '#E2AE4E', shadow: '0 18px 48px rgba(0,0,0,.7)', badge: 'rgba(0,0,0,.7)' }
@@ -533,7 +534,7 @@
 
   /* ============================================================ chapter comments */
 
-  function chapterCommentsBlockHtml(sortEnabled) {
+  function chapterCommentsBlockHtml(sortEnabled, key) {
     return '<div class="cm-top">' +
         '<div class="cm-titlewrap"><h2 class="cm-h">Комментарии к главе</h2><span class="cm-total"></span></div>' +
         '<div class="seg" role="group" aria-label="Сортировка комментариев"' + (sortEnabled ? '' : ' hidden') + '>' +
@@ -541,17 +542,21 @@
           '<button type="button" class="seg-btn" data-cm-sort="top">Популярные</button>' +
         '</div>' +
       '</div>' +
+      (key ? OR.composerHtml(key) : '') +
       '<div class="cm-list"></div>' +
       '<div class="cm-foot"></div>' +
-      '<div class="cm-note">' + I('lock') + 'Только чтение: комментарии из архива, оставить новый в прототипе нельзя.</div>';
+      '<div class="cm-note">' + I('lock') + 'Комментарии из архива · ваши комментарии хранятся только в этом браузере</div>';
   }
 
   function fillChapterComments(root, pageSize) {
     if (!root || !cur) return null;
+    const key = 'chapter:' + cur.ch.id;
+    root.setAttribute('data-cm-key', key);
     const block = new OR.Comments(root, {
       pageSize: pageSize,
+      composerKey: key,
       emptyTitle: 'Пока нет обсуждения',
-      emptyText: 'К этой главе ещё никто не оставил комментариев. Возможно, вы будете первым — в полной версии сайта.'
+      emptyText: 'К этой главе ещё никто не оставил комментариев. Ваш комментарий станет первым — он сохранится в этом браузере.'
     });
     if (!cur.hasCmFile) { block.setEmpty(); return block; }
     block.setLoading();
@@ -572,7 +577,7 @@
           '<div class="drawer-title"><h2 id="drawerTitle">Комментарии к главе</h2><p>' + E(libSubTitle()) + '</p></div>' +
           '<button class="icon-btn" type="button" data-act="close-overlay" aria-label="Закрыть панель комментариев" title="Закрыть">' + I('x') + '</button>' +
         '</header>' +
-        '<div class="drawer-body" id="drawerBody"><div class="cm cm--drawer" data-cm-block>' + chapterCommentsBlockHtml(cur.cmCount > 0) + '</div></div>' +
+        '<div class="drawer-body" id="drawerBody"><div class="cm cm--drawer" data-cm-block data-cm-key="chapter:' + cur.ch.id + '">' + chapterCommentsBlockHtml(cur.cmCount > 0, 'chapter:' + cur.ch.id) + '</div></div>' +
       '</aside></div>';
     setOverlay(html, 'overlay');
     const root = overlays.querySelector('.cm--drawer');
@@ -582,11 +587,48 @@
   /* ============================================================ chapter helpers */
 
   function prepareHtml(raw) {
-    let h = String(raw || '');
+    let h = OR.cleanJunk(String(raw || ''));
     h = h.replace(/(src|href)=["']\/data\//g, '$1="../data/');
     h = h.replace(/<img\s/gi, '<img loading="lazy" decoding="async" ');
     h = h.replace(/<script[\s\S]*?<\/script>/gi, '');
     return h;
+  }
+
+  /* Auto-hide of the floating reader bar: down past 64px hides, scrolling up shows, near top always visible. */
+  let autoHideCleanup = null;
+  function setupAutoHide(root) {
+    if (autoHideCleanup) { autoHideCleanup(); autoHideCleanup = null; }
+    const bar = root && root.querySelector('[data-rtop]');
+    if (!bar) return;
+    let lastY = window.scrollY || window.pageYOffset || 0;
+    let ticking = false, hidden = false;
+    function setHidden(h) {
+      if (hidden === h) return;
+      hidden = h;
+      bar.classList.toggle('is-hidden', h);
+    }
+    function update() {
+      ticking = false;
+      const y = window.scrollY || window.pageYOffset || 0;
+      if (y < 40) setHidden(false);
+      else {
+        const dy = y - lastY;
+        if (dy > 4) setHidden(true);
+        else if (dy < -4) setHidden(false);
+      }
+      lastY = y;
+    }
+    function onScroll() {
+      if (ticking) return;
+      ticking = true;
+      window.requestAnimationFrame(update);
+    }
+    setHidden(false);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    autoHideCleanup = function () {
+      window.removeEventListener('scroll', onScroll);
+      bar.classList.remove('is-hidden');
+    };
   }
 
   function libSubTitle() {
@@ -649,31 +691,31 @@
     }
 
     const commentsHtml = ctx.available
-      ? '<section class="r-comments cm" id="r-comments" data-cm-block>' + chapterCommentsBlockHtml(ctx.hasCmFile) + '</section>'
+      ? '<section class="r-comments cm" id="r-comments" data-cm-block>' + chapterCommentsBlockHtml(ctx.hasCmFile, 'chapter:' + ch.id) + '</section>'
       : '';
     const metaComments = ctx.available
       ? '<a class="r-metalink" href="#r-comments" data-act="comments">' + I('msg') + (cc > 0 ? ccLabel : 'Обсуждение главы') + '</a>'
       : '<span class="r-metalink is-off">' + I('msg') + 'Текст главы недоступен</span>';
 
     return '<div class="reader hub-reader" data-rtheme="dark" data-rfont="opensans" data-ralign="left" data-rindent="off" data-dropcap="off">' +
-      '<header class="r-top">' +
-        '<div class="r-top-in">' +
+      '<header class="r-top" data-rtop>' +
+        '<div class="r-progress" role="progressbar" aria-label="Прогресс по книге" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round((pos + 1) / total * 100) + '" title="Прочитано ' + Math.max(1, Math.round((pos + 1) / total * 100)) + '% · глава ' + OR.num(pos + 1) + ' из ' + OR.num(total) + '"><i style="width:' + ctx.progW.toFixed(2) + '%"></i></div>' +
+        '<div class="r-float">' +
           '<a class="r-iconbtn r-back" href="#/book/' + bookId + '" title="К книге" aria-label="К книге">' + I('arrow-left') + '</a>' +
           '<div class="r-book">' +
             '<a class="r-book-cover" href="#/book/' + bookId + '" tabindex="-1" aria-hidden="true"><img src="' + cover + '" alt=""></a>' +
             '<div class="r-book-txt">' +
               '<a class="r-book-title" href="#/book/' + bookId + '">' + E(book.title) + '</a>' +
-              '<div class="r-book-sub">Том ' + E(item.vol.number) + ' · Глава ' + E(OR.chapNum(ch)) + '</div>' +
+              '<div class="r-book-sub">Том ' + E(item.vol.number) + ' · Глава ' + E(OR.chapNum(ch)) + (cc > 0 ? ' · ' + ccLabel : '') + '</div>' +
             '</div>' +
           '</div>' +
-          '<div class="r-prevnext">' + prevTop + '<span class="r-count" title="Позиция главы в книге"><b>' + OR.num(pos + 1) + '</b> / ' + OR.num(total) + '</span>' + nextTop + '</div>' +
           '<div class="r-actions">' +
-            '<button class="r-act" type="button" data-act="toc">' + I('list') + '<span>Оглавление</span></button>' +
-            '<button class="r-act" type="button" data-act="comments">' + I('msg') + '<span>Комментарии</span>' + (cc > 0 ? '<b class="r-badge">' + OR.num(cc) + '</b>' : '') + '</button>' +
-            '<button class="r-act" type="button" data-act="settings">' + I('settings') + '<span>Настройки</span></button>' +
+            prevTop + nextTop +
+            '<button class="r-iconbtn" type="button" data-act="toc" title="Оглавление" aria-label="Оглавление">' + I('list') + '</button>' +
+            '<button class="r-iconbtn r-cm-btn" type="button" data-act="comments" title="Комментарии к главе" aria-label="Комментарии к главе">' + I('msg') + (cc > 0 ? '<b class="r-badge">' + OR.num(cc) + '</b>' : '') + '</button>' +
+            '<button class="r-iconbtn" type="button" data-act="settings" title="Настройки чтения" aria-label="Настройки чтения">' + I('settings') + '</button>' +
           '</div>' +
         '</div>' +
-        '<div class="r-progress" title="Прочитано ' + Math.max(1, Math.round((pos + 1) / total * 100)) + '% · глава ' + OR.num(pos + 1) + ' из ' + OR.num(total) + '"><i style="width:' + ctx.progW.toFixed(2) + '%"></i></div>' +
       '</header>' +
       '<main class="r-main">' +
         '<div class="r-head">' +
@@ -728,11 +770,11 @@
     } else contentHtml = '<article class="r-content chapter-body" id="content" data-content>' + ctx.html + '</article>';
 
     const commentsHtml = ctx.available
-      ? '<section class="reader-comments r-comments cm" id="r-comments" data-cm-block>' + chapterCommentsBlockHtml(ctx.hasCmFile) + '</section>'
+      ? '<section class="reader-comments r-comments cm" id="r-comments" data-cm-block>' + chapterCommentsBlockHtml(ctx.hasCmFile, 'chapter:' + ch.id) + '</section>'
       : '';
 
     return '<div class="reader lib-reader" data-rtheme="dark" data-rfont="system" data-ralign="left" data-rindent="on" data-dropcap="off">' +
-      '<header class="reader-bar">' +
+      '<header class="reader-bar" data-rtop>' +
         '<div class="rt-inner">' +
           '<div class="rt-left">' +
             '<a class="rt-icon" href="#/book/' + bookId + '" aria-label="К книге" title="К книге">' + I('arrow-left') + '</a>' +
@@ -828,6 +870,7 @@
     app.innerHTML = sk === 'lib' ? libReaderHtml(book, ctx) : hubReaderHtml(book, ctx);
     readerEl = app.querySelector('.reader');
     applySettingsToDom(settings);
+    setupAutoHide(readerEl);
 
     /* inline chapter comments */
     if (available && cur.hasCmFile !== undefined) {
@@ -858,11 +901,24 @@
       }
       const a = e.target.closest('.r-content a');
       if (a && readerEl.contains(a)) {
-        e.preventDefault();
         const href = a.getAttribute('href') || '';
-        if (href.charAt(0) === '#' && href.length > 1) {
-          const t = document.getElementById(href.slice(1));
-          if (t && readerEl.contains(t)) { try { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (err) { t.scrollIntoView(); } }
+        if (href.charAt(0) === '#') {
+          /* hash-router safety: footnote anchors must not change location.hash */
+          e.preventDefault();
+          if (href.length > 1) {
+            let id = href.slice(1);
+            try { id = decodeURIComponent(id); } catch (err) { /* keep raw */ }
+            const t = document.getElementById(id);
+            if (t) {
+              try { t.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (err) { t.scrollIntoView(); }
+              t.classList.remove('r-flash');
+              void t.offsetWidth;
+              t.classList.add('r-flash');
+              clearTimeout(t.__rFlashTimer);
+              t.__rFlashTimer = setTimeout(function () { t.classList.remove('r-flash'); }, 1300);
+            }
+          }
+          return;
         }
       }
     });
@@ -889,6 +945,7 @@
   Reader.closeAll = function (resetRoot) {
     closeOverlay();
     if (resetRoot) {
+      if (autoHideCleanup) { autoHideCleanup(); autoHideCleanup = null; }
       readerEl = null; cur = null;
       document.documentElement.classList.remove('no-scroll');
     }

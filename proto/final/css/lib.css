@@ -1275,3 +1275,64 @@ html[data-skin="lib"] .drawer-body .cm-top{padding:14px 0 8px}
   .site-header .theme-toggle{width:30px}
   .site-header .header-inner{gap:4px}
 }
+
+/* =====================================================================
+   Batch 30.12.2026 — Lib: reader bar auto-hide, top page (compact list)
+   ===================================================================== */
+.lib-reader .reader-bar{transition:transform .2s ease,opacity .2s ease}
+.lib-reader .reader-bar.is-hidden{transform:translateY(-120%);opacity:0;pointer-events:none}
+
+.view-top{padding:24px 0 52px}
+.top-wrap .top-head{margin-bottom:0}
+.top-wrap .top-head .cat-title-row h1{font-size:24px;font-weight:650;line-height:1.2}
+.top-tabs{display:inline-flex;align-items:center;gap:4px;margin-top:14px;padding:3px;border:1px solid var(--line-soft);border-radius:4px;background:var(--card-2)}
+.top-tab{height:28px;padding:0 12px;border-radius:3px;font-size:12.5px;font-weight:500;color:var(--muted);white-space:nowrap;transition:background .15s,color .15s}
+.top-tab:hover{color:var(--bright)}
+.top-tab.is-on{background:var(--blue);color:#fff}
+.top-meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:12px 2px 8px;font-size:12px;color:var(--muted)}
+.top-meta b{color:var(--bright);font-weight:600}
+.top-list{list-style:none;margin:0;padding:0;border:1px solid var(--line-soft);border-radius:5px;background:var(--card);overflow:hidden}
+.top-row{display:grid;grid-template-columns:40px 38px minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line-soft);min-width:0;transition:background .12s}
+.top-row:last-child{border-bottom:0}
+.top-row:hover{background:var(--card-2)}
+.top-rank{font-size:16px;font-weight:650;color:var(--faint);text-align:center;font-variant-numeric:tabular-nums}
+.top-row.is-top .top-rank{color:var(--bright)}
+.top-row.is-top1 .top-rank{color:var(--star)}
+.top-row.is-top2 .top-rank{color:#c9d1db}
+.top-row.is-top3 .top-rank{color:#cd9570}
+.top-cover{display:block;width:38px;height:54px;border-radius:2px;overflow:hidden;background:var(--card-2)}
+.top-cover img{display:block;width:100%;height:100%;object-fit:cover}
+.top-main{min-width:0;display:flex;flex-direction:column;gap:1px}
+.top-title{font-size:13px;font-weight:600;line-height:1.35;color:var(--bright);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top-title:hover{color:var(--blue-light)}
+.top-orig{font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top-sub{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap;font-size:11px;color:var(--muted);min-width:0}
+.top-author{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.top-genres{display:inline-flex;gap:4px;flex-wrap:wrap}
+.top-genre{color:var(--muted);border-bottom:1px dotted var(--line);font-size:11px;white-space:nowrap}
+.top-genre:hover{color:var(--blue-light)}
+.top-stats{display:flex;align-items:center;gap:14px;flex:none;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.top-stat{display:inline-flex;align-items:center;gap:4px;min-width:72px;justify-content:flex-end}
+.top-stat .src-entry b{color:var(--bright);font-weight:600}
+.top-stat-rate .src-entry>.ic{color:var(--star);width:12px;height:12px}
+.top-stat-ch{min-width:86px}
+.top-stat-ch .ico{width:13px;height:13px;color:var(--faint)}
+.top-stat-ch b{color:var(--bright);font-weight:600}
+.top-stat-ch em{font-style:normal;color:var(--faint)}
+.top-foot{display:flex;justify-content:center;margin-top:12px}
+.top-more{min-width:200px;height:34px;font-size:12.5px}
+.top-more span{color:var(--faint);font-weight:400;margin-left:4px}
+@media (max-width:900px){
+  .view-top{padding:16px 0 36px}
+  .top-wrap .top-head .cat-title-row h1{font-size:22px}
+  .top-tabs{gap:3px;padding:3px;max-width:100%}
+  .top-tab{height:30px;padding:0 9px;font-size:11.5px}
+  .top-row{grid-template-columns:26px 34px minmax(0,1fr);gap:8px;padding:8px 10px}
+  .top-rank{font-size:14px}
+  .top-cover{width:34px;height:48px}
+  .top-stats{grid-column:2/-1;justify-content:flex-start;gap:12px}
+  .top-stat{min-width:0;justify-content:flex-start}
+  .top-stat-ch{min-width:0}
+  .top-orig{display:none}
+  .top-genres{display:none}
+}

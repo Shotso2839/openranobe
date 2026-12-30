@@ -1,4 +1,4 @@
-/* OpenRanobe prototype «hub» — lazy table of contents (volumes accordion + chapter search) */
+/* OpenRanobe prototype — lazy table of contents (Hub: flat list with volume headers; Lib: own compact accordion) */
 (function () {
   'use strict';
   const OR = window.OR;
@@ -10,12 +10,25 @@
     bookId: null, open: {}, shown: {}, q: '', order: 'asc', resShown: RES_PAGE
   };
 
+  function isHub() { return !OR.ui || OR.ui.skin !== 'lib'; }
+
   function volSub(title, number) {
     let t = String(title || '').trim();
     try {
       t = t.replace(new RegExp('^(том|vol\\.?|volume)\\s*' + String(number).replace('.', '\\.') + '\\s*[:.\\-–—]?\\s*', 'i'), '');
     } catch (e) { /* ignore */ }
     return t.trim();
+  }
+
+  /* Full volume title for the Hub header link: "Том 2: Детство — ..." (data title as-is if it already names the volume). */
+  function volFullTitle(vol) {
+    const raw = String(vol && vol.title || '').trim();
+    const n = String(vol && vol.number != null ? vol.number : '');
+    if (!raw) return 'Том ' + n;
+    let hasNum = false;
+    try { hasNum = new RegExp('(^|[^0-9a-zа-яё])том\\s*' + n.replace('.', '\\.') + '(?![0-9])', 'i').test(raw); } catch (e) { hasNum = false; }
+    if (hasNum) return raw;
+    return 'Том ' + n + ': ' + raw;
   }
 
   function reset(book, opts) {
@@ -31,7 +44,9 @@
     if (opts.shown) state.shown[vi] = opts.shown;
   }
 
-  function rowHtml(book, ch, curId, vol) {
+  /* ---------- rows (Lib keeps its original markup; Hub gets the new flat-list row) ---------- */
+
+  function rowHtmlLib(book, ch, curId, vol) {
     const cur = curId != null && ch.id === curId;
     return '<a class="toc-row' + (cur ? ' is-current' : '') + '" href="#/book/' + book.id + '/chapter/' + ch.id + '">' +
       '<span class="toc-num">' + OR.esc(OR.titleNum(ch) || '—') + '</span>' +
@@ -47,37 +62,95 @@
     '</a>';
   }
 
-  function listHtml(book) {
+  function rowHtmlHub(book, ch, curId, vol) {
+    const cur = curId != null && ch.id === curId;
+    return '<a class="toc-row' + (cur ? ' is-current' : '') + '" href="#/book/' + book.id + '/chapter/' + ch.id + '"' + (cur ? ' aria-current="page"' : '') + '>' +
+      '<span class="toc-num">' + OR.esc(OR.titleNum(ch) || '—') + '</span>' +
+      '<span class="toc-title">' + OR.esc(ch.title) +
+        (vol ? '<span class="toc-vtag">Т. ' + OR.esc(vol.number) + '</span>' : '') +
+      '</span>' +
+      '<span class="toc-flags">' +
+        (ch.hasImages ? '<span class="toc-flag toc-img" title="Есть иллюстрации">' + OR.icon('image') + '</span>' : '') +
+        (ch.commentsCount > 0 ? '<span class="toc-flag toc-cc" title="Комментарии">' + OR.icon('msg') + OR.num(ch.commentsCount) + '</span>' : '') +
+      '</span>' +
+      (cur ? '<span class="toc-go toc-here">Вы здесь</span>' : '<span class="toc-go">Читать' + OR.icon('arrow-right') + '</span>') +
+    '</a>';
+  }
+
+  function rowHtml(book, ch, curId, vol) {
+    return isHub() ? rowHtmlHub(book, ch, curId, vol) : rowHtmlLib(book, ch, curId, vol);
+  }
+
+  function searchHtml(book) {
     const curId = OR.progress.load()[book.id];
     const q = OR.norm(state.q);
+    const flat = OR.flatIndex(book).flat;
+    let matches = flat.filter(function (item) {
+      const ch = item.ch;
+      return OR.norm(ch.title).indexOf(q) >= 0 || OR.norm('глава ' + OR.chapNum(ch)).indexOf(q) >= 0 || OR.chapNum(ch) === q || String(ch.number) === q;
+    });
+    if (state.order === 'new') matches = matches.slice().reverse();
+    const shown = Math.min(matches.length, state.resShown);
+    let html = '<div class="toc-found">' + (matches.length
+      ? 'Найдено <b>' + OR.num(matches.length) + '</b> ' + OR.plural(matches.length, ['глава', 'главы', 'глав']) + ' по запросу «' + OR.esc(state.q.trim()) + '»'
+      : 'По запросу «' + OR.esc(state.q.trim()) + '» глав не найдено') + '</div>';
+    if (matches.length) {
+      html += '<div class="toc-vol is-open toc-search-res"><div class="toc-volbody toc-volbody--flat">';
+      html += matches.slice(0, shown).map(function (item) { return rowHtml(book, item.ch, curId, item.vol); }).join('');
+      if (shown < matches.length) {
+        const rest = matches.length - shown;
+        html += '<button type="button" class="toc-more" data-toc="resmore">' + OR.icon('chev-down') + 'Показать ещё ' + OR.num(Math.min(RES_PAGE, rest)) + ' ' + OR.plural(Math.min(RES_PAGE, rest), ['главу', 'главы', 'глав']) + '<span>· осталось ' + OR.num(rest) + '</span></button>';
+      }
+      html += '</div></div>';
+    } else {
+      html += '<div class="toc-empty">' + OR.icon('search') + '<b>Ничего не нашлось</b><span>Попробуйте изменить запрос: например, «Глава 10» или номер главы.</span></div>';
+    }
+    return html;
+  }
+
+  function hubListHtml(book) {
+    const curId = OR.progress.load()[book.id];
     const volumes = book.volumes || [];
     let html = '';
-
-    if (q) {
-      const flat = OR.flatIndex(book).flat;
-      let matches = flat.filter(function (item) {
-        const ch = item.ch;
-        return OR.norm(ch.title).indexOf(q) >= 0 || OR.norm('глава ' + OR.chapNum(ch)).indexOf(q) >= 0 || OR.chapNum(ch) === q || String(ch.number) === q;
-      });
-      if (state.order === 'new') matches = matches.slice().reverse();
-      const shown = Math.min(matches.length, state.resShown);
-      html += '<div class="toc-found">' + (matches.length
-        ? 'Найдено <b>' + OR.num(matches.length) + '</b> ' + OR.plural(matches.length, ['глава', 'главы', 'глав']) + ' по запросу «' + OR.esc(state.q.trim()) + '»'
-        : 'По запросу «' + OR.esc(state.q.trim()) + '» глав не найдено') + '</div>';
-      if (matches.length) {
-        html += '<div class="toc-vol is-open"><div class="toc-volbody toc-volbody--flat">';
-        html += matches.slice(0, shown).map(function (item) { return rowHtml(book, item.ch, curId, item.vol); }).join('');
-        if (shown < matches.length) {
-          const rest = matches.length - shown;
-          html += '<button type="button" class="toc-more" data-toc="resmore">' + OR.icon('chev-down') + 'Показать ещё ' + OR.num(Math.min(RES_PAGE, rest)) + ' ' + OR.plural(Math.min(RES_PAGE, rest), ['главу', 'главы', 'глав']) + '<span>· осталось ' + OR.num(rest) + '</span></button>';
+    volumes.forEach(function (vol, vi) {
+      const chs = vol.chapters || [];
+      const isOpen = !!state.open[vi];
+      const first = chs.length ? chs[0] : null;
+      const fullTitle = volFullTitle(vol);
+      const titleHtml = first
+        ? '<a class="toc-voltitle" href="#/book/' + book.id + '/chapter/' + first.id + '" title="Открыть первую главу тома">' + OR.esc(fullTitle) + '</a>'
+        : '<span class="toc-voltitle">' + OR.esc(fullTitle) + '</span>';
+      html += '<section class="toc-vol' + (isOpen ? ' is-open' : '') + '">' +
+        '<div class="toc-volhead">' +
+          '<button type="button" class="toc-volbtn" data-toc="vol" data-vi="' + vi + '" aria-expanded="' + (isOpen ? 'true' : 'false') + '">' +
+            '<span class="toc-volname">Том ' + OR.esc(vol.number) + '</span>' +
+            '<span class="toc-volright"><span class="toc-volcount">' + OR.num(chs.length) + '\u00A0' + OR.plural(chs.length, ['глава', 'главы', 'глав']) + '</span>' + OR.icon('chev-down', 'toc-chev') + '</span>' +
+          '</button>' +
+          titleHtml +
+        '</div>';
+      if (isOpen) {
+        const order = state.order === 'new' ? chs.slice().reverse() : chs;
+        const shown = Math.min(order.length, state.shown[vi] || PAGE);
+        html += '<div class="toc-volbody">';
+        html += order.slice(0, shown).map(function (c) { return rowHtml(book, c, curId, null); }).join('');
+        if (shown < order.length) {
+          const rest = order.length - shown;
+          const step = Math.min(PAGE, rest);
+          html += '<button type="button" class="toc-more" data-toc="more" data-vi="' + vi + '">' + OR.icon('chev-down') +
+            'Показать ещё ' + OR.num(step) + ' ' + OR.plural(step, ['главу', 'главы', 'глав']) +
+            '<span>· осталось ' + OR.num(rest) + '</span></button>';
         }
-        html += '</div></div>';
-      } else {
-        html += '<div class="toc-empty">' + OR.icon('search') + '<b>Ничего не нашлось</b><span>Попробуйте изменить запрос: например, «Глава 10» или номер главы.</span></div>';
+        html += '</div>';
       }
-      return html;
-    }
+      html += '</section>';
+    });
+    return html;
+  }
 
+  function libListHtml(book) {
+    const curId = OR.progress.load()[book.id];
+    const volumes = book.volumes || [];
+    let html = '';
     volumes.forEach(function (vol, vi) {
       const chs = vol.chapters || [];
       const isOpen = !!state.open[vi];
@@ -108,7 +181,7 @@
         const to = state.order === 'new' ? order.length : shown;
         html += '<div class="toc-cap"><span>' + (order.length ? 'Главы ' + OR.num(from) + '–' + OR.num(to) : '') + '</span>' +
           '<span>Показано ' + OR.num(shown) + ' из ' + OR.num(order.length) + '</span></div>';
-        html += order.slice(0, shown).map(function (c) { return rowHtml(book, c, curId, null); }).join('');
+        html += order.slice(0, shown).map(function (c) { return rowHtmlLib(book, c, curId, null); }).join('');
         if (shown < order.length) {
           const rest = order.length - shown;
           const step = Math.min(PAGE, rest);
@@ -121,6 +194,11 @@
       html += '</section>';
     });
     return html;
+  }
+
+  function listHtml(book) {
+    if (OR.norm(state.q)) return searchHtml(book);
+    return isHub() ? hubListHtml(book) : libListHtml(book);
   }
 
   function syncControls() {
@@ -190,5 +268,5 @@
     refresh();
   });
 
-  OR.toc = { reset: reset, refresh: refresh, state: state, listHtml: listHtml };
+  OR.toc = { reset: reset, refresh: refresh, state: state, listHtml: listHtml, volFullTitle: volFullTitle };
 })();

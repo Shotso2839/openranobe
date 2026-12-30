@@ -1,4 +1,4 @@
-/* OpenRanobe · final prototype — shell, skins/themes, data boot, hash router, header */
+/* OpenRanobe · final prototype — shell, skins/themes, settings panel, first-visit modal, data boot, hash router, header */
 (function () {
   'use strict';
   const OR = window.OR;
@@ -7,8 +7,12 @@
   const app = document.getElementById('app');
   const headerMount = document.getElementById('headerMount');
   const footerMount = document.getElementById('footerMount');
+  const siteOverlays = document.getElementById('siteOverlays');
   let navToken = 0;
   let loadPromise = null;
+  let settingsOpen = false;
+  let onboardOpen = false;
+  let lastFocus = null;
 
   function skin() { return OR.ui.skin === 'lib' ? 'lib' : 'hub'; }
   function theme() { return OR.ui.theme === 'light' ? 'light' : 'dark'; }
@@ -73,6 +77,7 @@
     if (persist) OR.saveUI(OR.ui);
     applyUiDom();
     updateThemeBtn();
+    syncSiteSettings();
     if (OR.reader && OR.reader.onUiTheme) OR.reader.onUiTheme();
   }
   function setSkin(next) {
@@ -87,14 +92,27 @@
     renderShell();
     handleRoute({ keepScroll: true });
   }
-
-  /* ---------- shell ---------- */
-  function skinSwitchHtml(active) {
-    return '<div class="skin-switch" role="group" aria-label="Оформление сайта">' +
-      '<button type="button" class="skin-btn' + (active === 'hub' ? ' is-on' : '') + '" data-act="skin" data-skin="hub" aria-pressed="' + (active === 'hub') + '" title="Оформление «Хаб»">' + I('grid') + '<span>Хаб</span></button>' +
-      '<button type="button" class="skin-btn' + (active === 'lib' ? ' is-on' : '') + '" data-act="skin" data-skin="lib" aria-pressed="' + (active === 'lib') + '" title="Оформление «Либ»">' + I('list') + '<span>Либ</span></button>' +
-    '</div>';
+  /* Apply + persist both fields at once (settings cards / onboarding). */
+  function setUi(next) {
+    next = { skin: next && next.skin === 'lib' ? 'lib' : 'hub', theme: next && next.theme === 'light' ? 'light' : 'dark' };
+    const skinChanged = next.skin !== skin();
+    OR.ui = next;
+    OR.saveUI(OR.ui);
+    if (skinChanged) {
+      OR.reader.closeAll(true);
+      if (OR.reader && OR.reader.syncSkinDefault) OR.reader.syncSkinDefault(next.skin);
+      applyUiDom();
+      renderShell();
+      handleRoute({ keepScroll: true });
+    } else {
+      applyUiDom();
+      updateThemeBtn();
+      if (OR.reader && OR.reader.onUiTheme) OR.reader.onUiTheme();
+    }
+    syncSiteSettings();
   }
+
+  /* ---------- header / footer ---------- */
   function logoHub() {
     return '<a class="logo" href="#/" aria-label="OpenRanobe — на главную"><span class="logo-mark">' + OR.markSvg() + '</span><span class="logo-text">Open<span>Ranobe</span></span></a>';
   }
@@ -105,10 +123,9 @@
       '<nav class="nav" id="nav" aria-label="Основная навигация">' +
         '<a class="nav-pill" href="#/" data-nav="home">' + I('home') + '<span>Главная</span></a>' +
         '<a class="nav-pill" href="#/catalog" data-nav="catalog">' + I('grid') + '<span>Каталог</span></a>' +
-        '<a class="nav-pill" href="#/catalog?sort=rating&dir=desc" data-nav="top">' + I('trend') + '<span>Топ</span></a>' +
+        '<a class="nav-pill" href="#/top" data-nav="top">' + I('trend') + '<span>Топ</span></a>' +
       '</nav>' +
       '<div class="hdr-right">' +
-        skinSwitchHtml('hub') +
         '<div class="hsearch" id="hsearchWrap">' +
           I('search', 'hsearch-ic') +
           '<input id="hsearch" type="search" placeholder="Поиск по каталогу" autocomplete="off" spellcheck="false" aria-label="Поиск по каталогу">' +
@@ -116,6 +133,7 @@
           '<div class="sugg" id="sugg" hidden></div>' +
         '</div>' +
         '<button class="icon-btn" id="themeBtn" data-act="ui-theme" type="button" title="' + (th === 'light' ? 'Тёмная тема' : 'Светлая тема') + '" aria-label="' + (th === 'light' ? 'Тёмная тема' : 'Светлая тема') + '">' + I(th === 'light' ? 'moon' : 'sun') + '</button>' +
+        '<button class="icon-btn" id="siteSettingsBtn" data-act="site-settings" type="button" title="Настройки оформления" aria-label="Настройки оформления">' + I('gear') + '</button>' +
       '</div>' +
     '</div></header>';
   }
@@ -125,11 +143,12 @@
       '<a class="brand" href="#/" aria-label="OpenRanobe — на главную"><span class="brand-mark">' + OR.markSvg() + '</span><span class="brand-text">Open<span>Ranobe</span></span></a>' +
       '<nav class="main-nav" aria-label="Основная навигация">' +
         '<a class="nav-link" id="navCatalog" href="#/catalog" data-nav="catalog">Каталог</a>' +
+        '<a class="nav-link" id="navTop" href="#/top" data-nav="top">Топ</a>' +
         '<button class="nav-link" id="navSearch" type="button" data-act="header-search">Поиск</button>' +
         '<button class="nav-link" id="navRandom" type="button" data-act="random">Случайная</button>' +
       '</nav>' +
       '<div class="header-right">' +
-        skinSwitchHtml('lib') +
+        '<button class="icon-btn theme-toggle site-settings-btn" id="siteSettingsBtn" data-act="site-settings" type="button" aria-label="Настройки оформления" title="Настройки оформления">' + I('gear') + '</button>' +
         '<button class="icon-btn theme-toggle" id="siteThemeBtn" data-act="ui-theme" type="button" aria-label="Переключить на ' + (th === 'dark' ? 'светлое' : 'тёмное') + ' оформление" title="' + (th === 'dark' ? 'Светлое' : 'Тёмное') + ' оформление">' +
           '<svg class="ico ico-moon" aria-hidden="true" focusable="false"><use href="#i-moon"></use></svg>' +
           '<svg class="ico ico-sun" aria-hidden="true" focusable="false"><use href="#i-sun"></use></svg>' +
@@ -144,8 +163,8 @@
           '<p>Открытая библиотека ранобэ: каталог, главы, читалка с гибкими настройками и живые обсуждения. Демо-прототип работает в режиме только чтения.</p>' +
         '</div>' +
         '<div class="ftr-cols">' +
-          '<div><h4>Библиотека</h4><a href="#/">Главная</a><a href="#/catalog">Каталог</a><a href="#/catalog?sort=rating&dir=desc">Топ по рейтингу</a><a href="#/catalog?sort=views&dir=desc">Популярное</a></div>' +
-          '<div><h4>Подборки</h4><a href="#/catalog?sort=chapters&dir=desc">Больше всего глав</a><a href="#/catalog?genre=%D0%A4%D1%8D%D0%BD%D1%82%D0%B5%D0%B7%D0%B8">Фэнтези</a><a href="#/catalog?genre=%D0%A0%D0%BE%D0%BC%D0%B0%D0%BD%D1%82%D0%B8%D0%BA%D0%B0">Романтика</a><a href="#/catalog?genre=%D0%9F%D1%80%D0%B8%D0%BA%D0%BB%D1%8E%D1%87%D0%B5%D0%BD%D0%B8%D0%B5">Приключение</a></div>' +
+          '<div><h4>Библиотека</h4><a href="#/">Главная</a><a href="#/catalog">Каталог</a><a href="#/top?sort=rating">Топ по рейтингу</a><a href="#/top?sort=views">Популярное</a></div>' +
+          '<div><h4>Подборки</h4><a href="#/top?sort=chapters">Больше всего глав</a><a href="#/catalog?genre=%D0%A4%D1%8D%D0%BD%D1%82%D0%B5%D0%B7%D0%B8">Фэнтези</a><a href="#/catalog?genre=%D0%A0%D0%BE%D0%BC%D0%B0%D0%BD%D1%82%D0%B8%D0%BA%D0%B0">Романтика</a><a href="#/catalog?genre=%D0%9F%D1%80%D0%B8%D0%BA%D0%BB%D1%8E%D1%87%D0%B5%D0%BD%D0%B8%D0%B5">Приключение</a></div>' +
         '</div>' +
       '</div>' +
       '<div class="ftr-bottom"><span>© 2026 OpenRanobe · демо-прототип</span><span>Только чтение · без регистрации, рекламы и загрузок · прогресс и настройки хранятся в вашем браузере</span></div>' +
@@ -154,7 +173,7 @@
   function footerLibHtml() {
     return '<footer class="site-footer" id="siteFooter"><div class="wrap footer-inner">' +
       '<div class="footer-brand"><b>OpenRanobe</b><span>библиотека ранобэ · демо-прототип</span></div>' +
-      '<div class="footer-links"><a href="#/">Главная</a><a href="#/catalog">Каталог</a><span>Только чтение</span></div>' +
+      '<div class="footer-links"><a href="#/">Главная</a><a href="#/catalog">Каталог</a><a href="#/top">Топ</a><span>Только чтение</span></div>' +
     '</div></footer>';
   }
   function renderShell() {
@@ -163,6 +182,144 @@
     footerMount.innerHTML = sk === 'lib' ? footerLibHtml() : footerHubHtml();
     initHeaderSearch();
     updateThemeBtn();
+  }
+
+  /* ---------- site settings panel (skin-native: Hub drawer / Lib modal) + onboarding ---------- */
+  function designPreview(kind) {
+    if (kind === 'hub') {
+      return '<span class="dp dp-hub" aria-hidden="true">' +
+        '<span class="dp-top"><i class="dp-dot"></i><i class="dp-dot"></i><i class="dp-dot"></i><b class="dp-pill dp-on"></b><b class="dp-pill"></b></span>' +
+        '<span class="dp-covers"><span class="dp-cover"></span><span class="dp-cover"></span><span class="dp-cover"></span><span class="dp-cover"></span></span>' +
+        '<span class="dp-bars"><i></i><i></i></span>' +
+      '</span>';
+    }
+    return '<span class="dp dp-lib" aria-hidden="true">' +
+      '<span class="dp-top"><b class="dp-logo"></b><i class="dp-nav"></i><i class="dp-nav"></i><i class="dp-nav"></i></span>' +
+      '<span class="dp-banner"><span class="dp-bcover"></span><span class="dp-btxt"><i></i><i></i><i></i></span></span>' +
+      '<span class="dp-rows"><i></i><i></i><i></i></span>' +
+    '</span>';
+  }
+  function designCardHtml(kind, active) {
+    const isHub = kind === 'hub';
+    const title = isHub ? 'Хаб' : 'Либ';
+    const desc = isHub ? 'Тёмный, в духе RanobeHub: оранжевый акцент, плотные карточки' : 'В духе RanobeLib: тёмно-синий, баннер-обложка, компактные списки';
+    return '<button type="button" class="ss-card ss-card-' + kind + (active ? ' is-on' : '') + '" data-ui-skin="' + kind + '" role="radio" aria-checked="' + (active ? 'true' : 'false') + '">' +
+      '<span class="ss-prev">' + designPreview(kind) + '</span>' +
+      '<span class="ss-card-txt"><b>' + title + '</b><span>' + desc + '</span></span>' +
+      '<span class="ss-card-check" aria-hidden="true">' + I('check') + '</span>' +
+    '</button>';
+  }
+  function siteSettingsBodyHtml() {
+    const sk = skin(), th = theme();
+    return '<div class="ss-wrap">' +
+      '<div class="ss-field">' +
+        '<div class="ss-label">Дизайн</div>' +
+        '<div class="ss-cards" role="radiogroup" aria-label="Дизайн">' +
+          designCardHtml('hub', sk === 'hub') + designCardHtml('lib', sk === 'lib') +
+        '</div>' +
+      '</div>' +
+      '<div class="ss-field">' +
+        '<div class="ss-label">Тема</div>' +
+        '<div class="ss-themes" role="radiogroup" aria-label="Тема">' +
+          '<button type="button" class="ss-theme ss-theme-dark' + (th === 'dark' ? ' is-on' : '') + '" data-ui-theme="dark" role="radio" aria-checked="' + (th === 'dark' ? 'true' : 'false') + '"><span class="ss-theme-dot"></span><b>Тёмная</b></button>' +
+          '<button type="button" class="ss-theme ss-theme-light' + (th === 'light' ? ' is-on' : '') + '" data-ui-theme="light" role="radio" aria-checked="' + (th === 'light' ? 'true' : 'false') + '"><span class="ss-theme-dot"></span><b>Светлая</b></button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="ss-hint">' + I('check') + 'Применяется сразу и хранится в этом браузере</div>' +
+    '</div>';
+  }
+  function syncSiteSettings() {
+    if (!settingsOpen || !siteOverlays) return;
+    siteOverlays.querySelectorAll('[data-ui-skin]').forEach(function (b) {
+      const on = b.getAttribute('data-ui-skin') === skin();
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    siteOverlays.querySelectorAll('[data-ui-theme]').forEach(function (b) {
+      const on = b.getAttribute('data-ui-theme') === theme();
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  }
+  function openSiteSettings() {
+    if (onboardOpen) return;
+    lastFocus = document.activeElement;
+    settingsOpen = true;
+    let html;
+    if (skin() === 'lib') {
+      html = '<div class="overlay ov-site-settings" id="ovSiteSettings"><div class="overlay-backdrop" data-act="close-site-settings"></div>' +
+        '<div class="site-settings-modal" role="dialog" aria-modal="true" aria-labelledby="siteSetTitle" tabindex="-1">' +
+          '<div class="site-set-head"><div><div class="site-set-eyebrow">Настройки</div><h2 id="siteSetTitle">Оформление</h2></div>' +
+          '<button class="icon-btn set-close" type="button" data-act="close-site-settings" aria-label="Закрыть настройки" title="Закрыть">' + I('x') + '</button></div>' +
+          '<div class="site-set-body">' + siteSettingsBodyHtml() + '</div>' +
+        '</div></div>';
+    } else {
+      html = '<div class="drawer-wrap site-set-wrap"><div class="drawer-bg" data-act="close-site-settings"></div>' +
+        '<aside class="drawer drawer-right site-set-drawer" role="dialog" aria-modal="true" aria-labelledby="siteSetTitle" tabindex="-1">' +
+          '<div class="drawer-head"><div class="drawer-head-txt"><div class="drawer-eyebrow">Настройки</div><h2 class="drawer-title" id="siteSetTitle">Оформление</h2></div>' +
+          '<button class="icon-btn" type="button" data-act="close-site-settings" aria-label="Закрыть настройки" title="Закрыть">' + I('x') + '</button></div>' +
+          '<div class="drawer-body site-set-body">' + siteSettingsBodyHtml() + '</div>' +
+        '</aside></div>';
+    }
+    siteOverlays.innerHTML = html;
+    document.documentElement.classList.add('no-scroll');
+    const dlg = siteOverlays.querySelector('[role="dialog"]');
+    if (dlg) { try { dlg.focus({ preventScroll: true }); } catch (e) { /* noop */ } }
+  }
+  function closeSiteSettings() {
+    if (!settingsOpen) return;
+    settingsOpen = false;
+    if (siteOverlays && !onboardOpen) siteOverlays.innerHTML = '';
+    if (!onboardOpen) document.documentElement.classList.remove('no-scroll');
+    if (lastFocus && lastFocus.isConnected && lastFocus.focus) { try { lastFocus.focus({ preventScroll: true }); } catch (e) { /* noop */ } }
+    lastFocus = null;
+  }
+  function onboardingHtml() {
+    function card(kind, title, desc) {
+      return '<button type="button" class="onboard-card onboard-card-' + kind + '" data-onboard-skin="' + kind + '">' +
+        '<span class="onboard-prev">' + designPreview(kind) + '</span>' +
+        '<span class="onboard-txt"><b>' + title + '</b><span>' + desc + '</span></span>' +
+        '<span class="onboard-check" aria-hidden="true">' + I('check') + '<em>Выбрать</em></span>' +
+      '</button>';
+    }
+    return '<div class="onboard" id="onboard">' +
+      '<div class="onboard-backdrop" aria-hidden="true"></div>' +
+      '<div class="onboard-dialog" role="dialog" aria-modal="true" aria-labelledby="onboardTitle" aria-describedby="onboardSub" tabindex="-1">' +
+        '<div class="onboard-head"><div class="onboard-eyebrow">OpenRanobe</div>' +
+          '<h2 id="onboardTitle">Выберите оформление</h2>' +
+          '<p id="onboardSub">Позже можно поменять в настройках</p></div>' +
+        '<div class="onboard-cards">' +
+          card('hub', 'Хаб', 'Тёмный, в духе RanobeHub: оранжевый акцент, плотные карточки') +
+          card('lib', 'Либ', 'В духе RanobeLib: тёмно-синий, баннер-обложка, компактные списки') +
+        '</div>' +
+      '</div></div>';
+  }
+  function openOnboarding() {
+    if (onboardOpen || !siteOverlays) return;
+    onboardOpen = true;
+    siteOverlays.innerHTML = onboardingHtml();
+    document.documentElement.classList.add('no-scroll');
+    const first = siteOverlays.querySelector('.onboard-card');
+    if (first) { try { first.focus({ preventScroll: true }); } catch (e) { /* noop */ } }
+  }
+  function finishOnboarding(nextSkin) {
+    if (!onboardOpen) return;
+    const sk = nextSkin === 'lib' ? 'lib' : 'hub';
+    onboardOpen = false;
+    if (siteOverlays) siteOverlays.innerHTML = '';
+    document.documentElement.classList.remove('no-scroll');
+    setUi({ skin: sk, theme: 'dark' });
+    try { window.scrollTo(0, 0); } catch (e) { /* noop */ }
+  }
+  function trapFocus(e) {
+    const root = onboardOpen ? siteOverlays.querySelector('.onboard-dialog') : (settingsOpen ? siteOverlays.querySelector('[role="dialog"]') : null);
+    if (!root || e.key !== 'Tab') return false;
+    const f = Array.prototype.slice.call(root.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter(function (el) { return !el.disabled && el.offsetParent !== null; });
+    if (!f.length) return false;
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !root.contains(document.activeElement))) { e.preventDefault(); last.focus(); return true; }
+    if (!e.shiftKey && (document.activeElement === last || !root.contains(document.activeElement))) { e.preventDefault(); first.focus(); return true; }
+    return false;
   }
 
   /* ---------- header search (hub: live suggestions; lib: nav button) ---------- */
@@ -260,17 +417,15 @@
     if (sk === 'hub') {
       let active = '';
       if (route.name === 'home') active = 'home';
-      else if (route.name === 'catalog') {
-        const p = route.query;
-        const isTop = (p.get('sort') === 'rating' || p.get('sort') === 'alpha') && (p.get('dir') || p.get('order') || 'desc') === 'desc' && !p.get('q') && !p.get('genre') && !p.get('year');
-        active = isTop ? 'top' : 'catalog';
-      }
+      else if (route.name === 'catalog') active = 'catalog';
+      else if (route.name === 'top') active = 'top';
       document.querySelectorAll('#nav [data-nav]').forEach(function (a) {
         a.classList.toggle('is-on', a.getAttribute('data-nav') === active);
       });
     } else {
+      const active = (route.name === 'catalog' || route.name === 'top') ? route.name : '';
       document.querySelectorAll('.main-nav [data-nav]').forEach(function (a) {
-        a.classList.toggle('is-active', route.name === 'catalog' && a.getAttribute('data-nav') === 'catalog');
+        a.classList.toggle('is-active', a.getAttribute('data-nav') === active);
       });
     }
   }
@@ -289,9 +444,10 @@
     const route = OR.parseRoute();
     const keep = !!(opts && opts.keepScroll);
     const keepY = keep ? window.scrollY : 0;
+    if (settingsOpen) closeSiteSettings();
     if (OR.reader) OR.reader.closeAll(true);
     document.documentElement.classList.remove('no-scroll');
-    document.documentElement.dataset.view = (route.name === 'reader' || route.name === 'home' || route.name === 'catalog' || route.name === 'book') ? route.name : 'other';
+    document.documentElement.dataset.view = (route.name === 'reader' || route.name === 'home' || route.name === 'catalog' || route.name === 'book' || route.name === 'top') ? route.name : 'other';
     setActiveNav(route);
     hideSugg();
     if (!keep) window.scrollTo(0, 0);
@@ -310,6 +466,7 @@
 
     if (route.name === 'home') OR.views.renderHome(app, route);
     else if (route.name === 'catalog') OR.views.renderCatalog(app, route);
+    else if (route.name === 'top') OR.views.renderTop(app, route);
     else if (route.name === 'book') OR.views.renderBook(app, route);
     else if (route.name === 'reader') {
       app.innerHTML = '';
@@ -324,10 +481,26 @@
 
   /* ---------- global events ---------- */
   document.addEventListener('click', function (e) {
+    const ob = e.target.closest('[data-onboard-skin]');
+    if (ob && onboardOpen) { finishOnboarding(ob.getAttribute('data-onboard-skin')); return; }
+    const uiSkin = e.target.closest('[data-ui-skin]');
+    if (uiSkin && settingsOpen) {
+      const next = uiSkin.getAttribute('data-ui-skin');
+      setUi({ skin: next, theme: theme() });
+      if (!settingsOpen) openSiteSettings(); else syncSiteSettings();
+      return;
+    }
+    const uiTheme = e.target.closest('[data-ui-theme]');
+    if (uiTheme && settingsOpen) {
+      setUi({ skin: skin(), theme: uiTheme.getAttribute('data-ui-theme') });
+      syncSiteSettings();
+      return;
+    }
     const t = e.target.closest('[data-act]');
     if (!t) return;
     const act = t.getAttribute('data-act');
-    if (act === 'skin') { setSkin(t.getAttribute('data-skin')); return; }
+    if (act === 'site-settings') { if (settingsOpen) closeSiteSettings(); else openSiteSettings(); return; }
+    if (act === 'close-site-settings') { closeSiteSettings(); return; }
     if (act === 'ui-theme') { setTheme(theme() === 'light' ? 'dark' : 'light', true); return; }
     if (act === 'random') { openRandomBook(); return; }
     if (act === 'header-search') { headerSearchLib(); return; }
@@ -364,6 +537,11 @@
   });
 
   document.addEventListener('keydown', function (e) {
+    if (onboardOpen) { trapFocus(e); return; }
+    if (settingsOpen) {
+      if (e.key === 'Escape') { e.preventDefault(); closeSiteSettings(); return; }
+      if (trapFocus(e)) return;
+    }
     if (OR.reader && OR.reader.key(e)) return;
     if (e.key === 'Escape' && hsearch && document.activeElement === hsearch) { hideSugg(); hsearch.blur(); return; }
     if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -382,9 +560,10 @@
     if (!location.hash) history.replaceState(null, '', '#/');
     window.addEventListener('hashchange', function () { handleRoute(); });
     handleRoute();
+    if (!OR.uiStored()) openOnboarding();
   }
 
-  OR.app = { setSkin: setSkin, setTheme: setTheme, handleRoute: handleRoute, skin: skin, theme: theme };
+  OR.app = { setUi: setUi, setSkin: setSkin, setTheme: setTheme, handleRoute: handleRoute, skin: skin, theme: theme, openSiteSettings: openSiteSettings, closeSiteSettings: closeSiteSettings, openOnboarding: openOnboarding, finishOnboarding: finishOnboarding };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
