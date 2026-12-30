@@ -77,17 +77,39 @@
     '</a>';
   }
 
+  function volStatusCls(status) {
+    const s = String(status || '').toLowerCase();
+    if (/заверш|complete|done|законч/.test(s)) return ' is-done';
+    if (/замороз|приостан|frozen|paused|брош/.test(s)) return ' is-paused';
+    return '';
+  }
+
+  function translatorsHubHtml(ch) {
+    const names = Array.isArray(ch.translators) ? ch.translators.map(function (x) { return String(x || '').trim(); }).filter(Boolean) : [];
+    if (!names.length) return '';
+    const label = 'Перевод: ' + names.join(', ');
+    const avs = names.slice(0, 4).map(function (name) {
+      return '<span class="av t' + OR.tone(name) + ' tr-av" title="' + OR.esc(name) + '" aria-hidden="true">' + OR.esc(OR.initials(name)) + '</span>';
+    }).join('');
+    const more = names.length > 4 ? '<small>+' + (names.length - 4) + '</small>' : '';
+    return '<span class="chapter-row-translators" title="' + OR.esc(label) + '" aria-label="' + OR.esc(label) + '">' + avs + more + '</span>';
+  }
+
   function rowHtmlHub(book, ch, curId) {
     const cur = curId != null && ch.id === curId;
     const num = OR.titleNum(ch) || OR.chapNum(ch) || '—';
     const cc = Number(ch.commentsCount) || 0;
+    const date = ch.date ? OR.dateShortRu(ch.date) : '';
+    const tr = translatorsHubHtml(ch);
     return '<a class="chapter-row' + (cur ? ' is-current' : '') + '" href="#/book/' + book.id + '/chapter/' + ch.id + '"' + (cur ? ' aria-current="page"' : '') + ' data-chapter-id="' + ch.id + '">' +
       '<small>' + OR.esc(num) + '</small>' +
       '<span class="chapter-row-title" data-chapter-title>' + OR.esc(ch.title) + '</span>' +
       '<span class="chapter-row-meta">' +
         (ch.hasImages ? '<em class="crm-ill" title="Есть иллюстрации" aria-label="Есть иллюстрации">' + OR.icon('image') + '</em>' : '') +
+        tr +
         (cc > 0 ? '<em class="crm-cm" title="Комментарии: ' + cc + '">' + OR.icon('msg') + OR.num(cc) + '</em>' : '') +
-        '<b>Читать</b>' +
+        (date ? '<time class="crm-date" datetime="' + OR.esc(ch.date) + '">' + OR.icon('cal') + OR.esc(date) + '</time>' : '') +
+        (cur ? '<b class="crm-here" title="Вы читаете эту главу">' + OR.icon('check') + 'Вы здесь</b>' : '<b class="crm-go">Читать</b>') +
       '</span>' +
     '</a>';
   }
@@ -189,7 +211,9 @@
         '<h3 class="book-volume-h">' +
           '<button type="button" class="book-volume-trigger" id="' + btnId + '" data-toc="vol" data-vi="' + vi + '" aria-expanded="' + (isOpen ? 'true' : 'false') + '" aria-controls="' + panelId + '">' +
             '<span class="book-volume-head">' +
-              '<span class="book-volume-title-line"><strong>Том ' + OR.esc(vol.number) + '</strong></span>' +
+              '<span class="book-volume-title-line"><strong>Том ' + OR.esc(vol.number) + '</strong>' +
+                (vol.status ? '<em class="book-volume-status' + volStatusCls(vol.status) + '">' + OR.esc(vol.status) + '</em>' : '') +
+              '</span>' +
               (sub ? '<small class="book-volume-sub" title="' + OR.esc(volFullTitle(vol)) + '">' + OR.esc(sub) + '</small>' : '') +
             '</span>' +
             '<span class="book-volume-chapter-count" title="Глав в томе: ' + OR.num(chs.length) + '">' + OR.num(chs.length) + NB + 'глав</span>' +

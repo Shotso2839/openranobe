@@ -11,12 +11,37 @@
       .trim();
   }
 
+  /* Markdown [text](http…) + bare http(s) URLs become safe external links; every other character is escaped. */
+  const LINK_RE = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"')\]]+)/gi;
+  function inlineLinks(raw) {
+    const s = String(raw || '');
+    let out = '', last = 0, m;
+    LINK_RE.lastIndex = 0;
+    while ((m = LINK_RE.exec(s))) {
+      out += OR.esc(s.slice(last, m.index));
+      if (m[1] != null) {
+        const href = m[2];
+        if (!/^https?:\/\//i.test(href)) { out += OR.esc(m[0]); }
+        else out += '<a class="c-link" href="' + OR.esc(href) + '" target="_blank" rel="noopener noreferrer">' + OR.esc(m[1]) + '</a>';
+      } else {
+        let url = m[3], trail = '';
+        const tm = /[.,;:!?]+$/.exec(url);
+        if (tm) { trail = tm[0]; url = url.slice(0, -trail.length); }
+        if (/^https?:\/\/./i.test(url)) out += '<a class="c-link" href="' + OR.esc(url) + '" target="_blank" rel="noopener noreferrer">' + OR.esc(url) + '</a>' + OR.esc(trail);
+        else out += OR.esc(m[0]);
+      }
+      last = m.index + m[0].length;
+    }
+    out += OR.esc(s.slice(last));
+    return out;
+  }
+
   function plainChunk(raw) {
     if (!raw) return '';
     return raw.split('\n').map(function (line) {
       const t = line.trim();
-      if (t && t.charAt(0) === '>') return '<span class="c-quote">' + OR.esc(t) + '</span>';
-      return OR.esc(line);
+      if (t && t.charAt(0) === '>') return '<span class="c-quote">' + inlineLinks(t) + '</span>';
+      return inlineLinks(line);
     }).join('<br>');
   }
 
@@ -45,6 +70,7 @@
   /* Always signed score text with a proper minus (U+2212), e.g. +4 / −10. */
   function scoreText(n) {
     const v = Math.round(Number(n) || 0);
+    if (v === 0) return '0';
     return (v > 0 ? '+' : '\u2212') + Math.abs(v);
   }
 
@@ -72,8 +98,11 @@
       arr.push(it);
     });
     const threads = [], seen = new Set();
+    function makeNode(it) {
+      return { it: it, kids: (children.get(it.id) || []).map(makeNode) };
+    }
     roots.forEach(function (r) {
-      const t = { root: r, replies: [] };
+      const t = { root: r, replies: [], tree: (children.get(r.id) || []).map(makeNode) };
       seen.add(r.id);
       (function walk(node, depth) {
         const kids = children.get(node.id) || [];
@@ -87,7 +116,7 @@
       threads.push(t);
     });
     list.forEach(function (it) {
-      if (!seen.has(it.id)) { seen.add(it.id); threads.push({ root: it, replies: [] }); }
+      if (!seen.has(it.id)) { seen.add(it.id); threads.push({ root: it, replies: [], tree: [] }); }
     });
     return threads;
   }
@@ -111,7 +140,7 @@
     this.key = (opts && opts.composerKey) || root.getAttribute('data-cm-key') || '';
     this.items = []; this.total = 0; this.threads = [];
     this.sort = 'new'; this.shown = this.pageSize; this.mode = 'loading';
-    this.open = new Set(); this.spoilers = new Set(); this.expanded = new Set();
+    this.open = new Set(); this.spoilers = new Set(); this.expanded = new Set(); this.preview = {};
     this.wholeSpoiler = false;
     this._delTimer = null;
     const self = this;
@@ -172,8 +201,9 @@
     return arr;
   };
 
-  Comments.prototype.itemHtml = function (it, depth) {
+  Comments.prototype.itemHtml = function (it, depth, opts) {
     const deleted = !!it.isDeleted;
+    const forceScore = !!(opts && opts.forceScore);
     const isLocal = !!it.local;
     const key = String(it.id);
     const name = deleted ? 'Удалённый комментарий' : (it.userName || 'Читатель');
@@ -204,9 +234,45 @@
       '<div class="c-main"><div class="c-head"><span class="c-name">' + OR.esc(name) + '</span>' +
       (isLocal ? '<span class="c-badge-local" title="Хранится только в этом браузере">локально</span>' : '') +
       '<span class="c-date">' + OR.esc(OR.dateRu(it.createdAt)) + '</span>' +
-      (score !== 0 && !deleted ? '<span class="c-score' + (score < 0 ? ' is-neg' : '') + '" title="Оценка комментария">' + scoreText(score) + '</span>' : '') +
+      (!deleted && (score !== 0 || forceScore) ? '<span class="c-score' + (score < 0 ? ' is-neg' : (score === 0 ? ' is-zero' : '')) + '" title="Оценка комментария">' + scoreText(score) + '</span>' : '') +
       (isLocal && !deleted ? '<button type="button" class="c-del" data-cm-del="' + OR.esc(key) + '" title="Удалить комментарий" aria-label="Удалить комментарий">×</button>' : '') +
       '</div><div class="c-body">' + body + '</div></div></article>';
+  };
+
+  function previewText(it) {
+    if (!it || it.isDeleted) return 'Комментарий удалён';
+    return cleanText(it.text)
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1')
+      .replace(/\|\||\[\/?spoiler\]/gi, '')
+      .replace(/\s+/g, ' ').trim();
+  }
+
+  Comments.prototype.branchPreviewHtml = function (t) {
+    const rootKey = String(t.root.id);
+    const replies = t.replies.map(function (r) { return r.it; }).filter(function (it) { return !!it; });
+    if (!replies.length) return '';
+    const idx = Math.min(Number(this.preview[rootKey]) || 0, replies.length - 1);
+    const it = replies[idx];
+    const more = replies.length - 1 - idx;
+    return '<div class="c-branch-preview">' +
+      '<span class="c-branch-prev-av">' + OR.avatarHtml(it) + '</span>' +
+      '<div class="c-branch-prev-body">' +
+        '<div class="c-branch-prev-head"><span class="c-branch-prev-name">' + OR.esc(it.userName || 'Читатель') + '</span>' +
+          (more > 0 ? '<button type="button" class="c-branch-more" data-cm-preview-more="' + OR.esc(rootKey) + '" title="Показать следующий ответ в превью">Ещё ' + more + '</button>' : '') +
+        '</div>' +
+        '<div class="c-branch-prev-text">' + OR.esc(previewText(it)) + '</div>' +
+      '</div>' +
+      '<button type="button" class="c-branch-open" data-cm-branch="' + OR.esc(rootKey) + '" aria-expanded="false" title="Открыть ветку ответов"><span class="c-branch-n">' + replies.length + '\u00A0' + OR.plural(replies.length, REPLIES) + '</span><span class="c-branch-open-lbl">Открыть</span>' + OR.icon('chev-down') + '</button>' +
+    '</div>';
+  };
+
+  Comments.prototype.branchTreeHtml = function (nodes) {
+    const self = this;
+    return (nodes || []).map(function (n) {
+      return '<div class="c-branch-node">' + self.itemHtml(n.it, 1, { forceScore: true }) +
+        (n.kids && n.kids.length ? '<div class="c-branch-kids">' + self.branchTreeHtml(n.kids) + '</div>' : '') +
+      '</div>';
+    }).join('');
   };
 
   Comments.prototype.locals = function () {
@@ -245,13 +311,15 @@
       if (replies.length) {
         const rootKey = String(t.root.id);
         const expanded = self.expanded.has(rootKey);
-        const limit = expanded ? replies.length : VISIBLE_REPLIES;
-        replies.slice(0, limit).forEach(function (r) { html += self.itemHtml(r.it, Math.min(r.depth, 4)); });
-        if (replies.length > limit) {
-          const rest = replies.length - limit;
-          html += '<button type="button" class="c-btn c-morereplies" data-cm-replies="' + OR.esc(rootKey) + '">Показать ещё ' + rest + '\u00A0' + OR.plural(rest, REPLIES) + OR.icon('chev-down') + '</button>';
-        } else if (expanded && replies.length > VISIBLE_REPLIES) {
-          html += '<button type="button" class="c-btn c-morereplies" data-cm-replies="' + OR.esc(rootKey) + '">Свернуть ответы' + OR.icon('chev-down', 'rot') + '</button>';
+        if (!expanded) {
+          html += self.branchPreviewHtml(t);
+        } else {
+          const n = replies.length;
+          html += '<div class="c-branch-full">' +
+            '<div class="c-branch-head"><span class="c-branch-title">Ответы <em>' + n + '</em></span>' +
+            '<button type="button" class="c-branch-collapse" data-cm-branch="' + OR.esc(rootKey) + '" aria-expanded="true" title="Свернуть ветку ответов">Свернуть' + OR.icon('chev-up') + '</button></div>' +
+            '<div class="c-branch-list">' + self.branchTreeHtml(t.tree) + '</div>' +
+          '</div>';
         }
       }
       html += '</div>';
@@ -366,8 +434,16 @@
       toggleSet(this.open, String(t.getAttribute('data-cm-open'))); changed = true;
     } else if (t.hasAttribute('data-cm-spoiler')) {
       this.spoilers.add(String(t.getAttribute('data-cm-spoiler'))); changed = true;
-    } else if (t.hasAttribute('data-cm-replies')) {
-      toggleSet(this.expanded, String(t.getAttribute('data-cm-replies'))); changed = true;
+    } else if (t.hasAttribute('data-cm-preview-more')) {
+      const key = String(t.getAttribute('data-cm-preview-more'));
+      const th = this.threads.find(function (x) { return String(x.root.id) === key; });
+      if (th && th.replies.length > 1) {
+        const cur = Math.min(Number(this.preview[key]) || 0, th.replies.length - 1);
+        this.preview[key] = (cur + 1) % th.replies.length;
+        changed = true;
+      }
+    } else if (t.hasAttribute('data-cm-branch')) {
+      toggleSet(this.expanded, String(t.getAttribute('data-cm-branch'))); changed = true;
     }
     if (changed && (this.mode === 'ready' || this.mode === 'empty')) this.render();
   };

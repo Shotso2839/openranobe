@@ -56,6 +56,13 @@
     if (isNaN(d.getTime())) return '';
     return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear();
   };
+  const MONTHS_SHORT = ['янв.', 'февр.', 'мар.', 'апр.', 'мая', 'июн.', 'июл.', 'авг.', 'сент.', 'окт.', 'нояб.', 'дек.'];
+  OR.dateShortRu = function (iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.getDate() + ' ' + MONTHS_SHORT[d.getMonth()] + ' ' + d.getFullYear() + ' г.';
+  };
 
   /* ---------- own brand mark: an open ring + dot (no book, no RanobeHub gradients) ---------- */
   OR.markSvg = function (cls) {
@@ -434,7 +441,7 @@
   const SETTINGS_KEY = 'ranobe:settings';
   const FONT_STACKS = {
     system: 'system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif',
-    opensans: '"Open Sans Variable","Open Sans",Tahoma,sans-serif',
+    opensans: '"Open Sans Variable",Tahoma,sans-serif',
     literata: '"Literata",Georgia,"Times New Roman",serif',
     ptserif: '"PT Serif",Georgia,"Times New Roman",serif',
     alegreya: '"Alegreya",Georgia,"Times New Roman",serif',

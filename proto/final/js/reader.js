@@ -608,6 +608,13 @@
     h = h.replace(/(src|href)=["']\/data\//g, '$1="../data/');
     h = h.replace(/<img\s/gi, '<img loading="lazy" decoding="async" ');
     h = h.replace(/<script[\s\S]*?<\/script>/gi, '');
+    /* Scene-break paragraphs (***, ---, ———): centre them like RanobeHub. */
+    h = h.replace(/<p(\s[^>]*)?>([\s\S]*?)<\/p>/gi, function (m, attrs, inner) {
+      const txt = String(inner).replace(/<[^>]*>/g, '').replace(/&nbsp;|&#160;/gi, ' ').trim();
+      if (txt.length < 3 || !/^[\s*—–-]{3,}$/.test(txt)) return m;
+      if (/\sclass\s*=/i.test(attrs || '')) return '<p' + attrs.replace(/(\sclass\s*=\s*["'])([^"']*)/i, '$1$2 r-sep') + '>' + inner + '</p>';
+      return '<p class="r-sep"' + (attrs || '') + '>' + inner + '</p>';
+    });
     return h;
   }
 
@@ -750,7 +757,7 @@
           '<a class="rt-cover" href="#/book/' + bookId + '" title="К книге" aria-label="К книге"><img src="' + cover + '" alt=""><span class="rt-cover-ic" aria-hidden="true">' + I('menu') + '</span></a>' +
           '<div class="reader-identity">' +
             '<a class="rt-id-title" href="#/book/' + bookId + '" data-id-book="' + bookId + '">' + E(book.title) + '</a>' +
-            '<div class="rt-id-meta"><span>Том ' + E(item.vol.number) + ' · Глава ' + E(OR.chapNum(ch)) + '</span>' + (cc > 0 ? '<span class="rt-id-dot" aria-hidden="true">·</span><span class="rt-id-cm">' + ccLabel + '</span>' : '') + '</div>' +
+            '<div class="rt-id-meta"><span class="rt-id-meta-txt">Том ' + E(item.vol.number) + ' · Глава ' + E(OR.chapNum(ch)) + '</span>' + (cc > 0 ? '<span class="rt-id-dot" aria-hidden="true">·</span><span class="rt-id-cm">' + ccLabel + '</span>' : '') + '<span class="rt-online" title="Читают эту главу сейчас" aria-label="Сейчас читают"><i></i>1</span></div>' +
           '</div>' +
         '</div>' +
         '<div class="reader-top-actions">' +

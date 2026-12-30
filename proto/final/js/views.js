@@ -840,7 +840,8 @@
   const RATE_DEFAULT = '1 — не зашло … 10 — шедевр';
   function rateCapText(v) { return v ? (v + ' — ' + RATE_CAPS[v]) : RATE_DEFAULT; }
 
-  function libraryPanelHtml(book, sk) {
+  function libraryPanelHtml(book, sk, opts) {
+    opts = opts || {};
     const e = OR.library.get(book.id) || OR.library.normalize({});
     const st = e.status || '';
     const rated = e.rating != null;
@@ -859,6 +860,7 @@
         '<span class="lp-hint" title="Личные действия хранятся только в этом браузере; часть функций появится позже">' + I('lock') + 'Локально в этом браузере · часть функций появится позже<b class="lp-saved" data-lib-saved aria-live="polite"></b></span>' +
       '</div>' +
       '<div class="lp-row lp-row-a">' +
+        (opts.ctaHtml || '') +
         '<label class="lp-select-wrap" title="Статус книги · хранится в этом браузере"><span class="lp-ic">' + I('book') + '</span>' +
           '<select class="lp-select" data-lib="status" aria-label="Статус книги в библиотеке" title="Хранится в этом браузере">' + statusOpts + '</select>' + I('chev-down', 'lp-chev') +
         '</label>' +
@@ -875,6 +877,7 @@
           '</div>' +
         '</div>' +
         '<button type="button" class="lp-btn lp-follow is-soon" data-lib="follow-soon" aria-disabled="true" title="Появится позже: подписка на обновления книги">' + I('bell') + '<span>Следить</span><span class="lp-soon">скоро</span></button>' +
+        (opts.restartHtml || '') +
       '</div>' +
       '<label class="lp-note">' +
         '<span class="lp-note-lbl">' + I('note') + 'Личная заметка</span>' +
@@ -1206,8 +1209,8 @@
     const descLong = String(book.description || '').length > 430;
 
     const statsViews = viewSources.length ? viewSources.map(function (s) {
-      return '<div><i class="stat-ic" aria-hidden="true">' + I('eye') + '</i><b class="stat-v">' + OR.fmtViews(s.value) + OR.sourceIcon(s.source, 'views') + '</b><span>просмотров</span></div>';
-    }).join('') : '<div><i class="stat-ic" aria-hidden="true">' + I('eye') + '</i><b>—</b><span>просмотров</span></div>';
+      return '<div><i class="stat-ic" aria-hidden="true">' + I('stat-eye') + '</i><b class="stat-v">' + OR.fmtViews(s.value) + OR.sourceIcon(s.source, 'views') + '</b><span>просмотров</span></div>';
+    }).join('') : '<div><i class="stat-ic" aria-hidden="true">' + I('stat-eye') + '</i><b>—</b><span>просмотров</span></div>';
     const factLabel = function (base, list, i) {
       return list.length > 1 ? base + ' · ' + OR.sourceMeta(list[i].source).name : base;
     };
@@ -1234,8 +1237,8 @@
             (hasProg ? '<span class="book-cover-prog" title="Прогресс чтения"><i style="width:' + pct + '%"></i></span>' : '') +
           '</div>' +
           '<div class="stats-card">' +
-            '<div><i class="stat-ic" aria-hidden="true">' + I('book') + '</i><b>' + OR.num(book.chapterCount) + '</b><span>' + chaptersWord(book.chapterCount) + '</span></div>' +
-            '<div><i class="stat-ic" aria-hidden="true">' + I('list') + '</i><b>' + vols + '</b><span>' + volsWord(vols) + '</span></div>' +
+            '<div title="' + OR.num(book.chapterCount) + ' ' + chaptersWord(book.chapterCount) + '"><i class="stat-ic" aria-hidden="true">' + I('stat-book') + '</i><b>' + OR.num(book.chapterCount) + '</b><span>' + chaptersWord(book.chapterCount) + '</span></div>' +
+            '<div title="' + vols + ' ' + volsWord(vols) + '"><i class="stat-ic" aria-hidden="true">' + I('stat-layers') + '</i><b>' + vols + '</b><span>' + volsWord(vols) + '</span></div>' +
             statsViews +
           '</div>' +
           (hasProg ? '<a class="side-prog" href="' + ctx.startHref + '">' + I('eye') + '<span>Вы на главе ' + OR.num(pos + 1) + ' из ' + OR.num(total) + '</span><b>' + pct + '%</b></a>' : '') +
@@ -1257,12 +1260,12 @@
           }).join('') + '</div>' : '') +
           '<div class="book-desc' + (descLong ? ' is-clamped' : '') + '" data-desc>' + descParas(book) + '</div>' +
           (descLong ? '<button type="button" class="desc-more" data-act="desc-toggle" aria-expanded="false">Читать далее' + I('chev-down') + '</button>' : '') +
-          '<div class="book-cta">' +
-            '<a class="btn btn-primary btn-lg" href="' + ctx.startHref + '" data-cta="read">' + I('book') + (hasProg ? 'Продолжить чтение · ' + pct + '%' : 'Начать читать') + '</a>' +
-            (hasProg && ctx.firstCh ? '<a class="btn btn-secondary btn-lg" href="#/book/' + book.id + '/chapter/' + ctx.firstCh.id + '">' + I('reset') + 'Начать сначала</a>' : '') +
-            '<div class="book-facts">' + facts + '</div>' +
+          '<div class="book-cta book-cta--hub">' +
+            libraryPanelHtml(book, 'hub', {
+              ctaHtml: '<a class="btn btn-primary btn-lg" href="' + ctx.startHref + '" data-cta="read">' + I('stat-book') + (hasProg ? 'Продолжить чтение · ' + pct + '%' : 'Начать читать') + '</a>',
+              restartHtml: hasProg && ctx.firstCh ? '<a class="lp-btn lp-restart" href="#/book/' + book.id + '/chapter/' + ctx.firstCh.id + '" title="Начать книгу с первой главы">' + I('reset') + '<span>Начать сначала</span></a>' : ''
+            }) +
           '</div>' +
-          libraryPanelHtml(book, 'hub') +
         '</div>' +
       '</div>' +
       '</div>' +

@@ -56,7 +56,7 @@
     if (hub) hub.disabled = sk !== 'hub';
     if (lib) lib.disabled = sk !== 'lib';
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', sk === 'lib' ? (th === 'light' ? '#F1F2F5' : '#0A0A0A') : (th === 'light' ? '#F3F4F7' : '#0c0e11'));
+    if (meta) meta.setAttribute('content', sk === 'lib' ? (th === 'light' ? '#F1F2F5' : '#0A0A0A') : (th === 'light' ? '#F3F4F7' : '#0f1115'));
   }
   function updateThemeBtn() {
     const th = theme();
@@ -299,7 +299,7 @@
     if (lastFocus && lastFocus.isConnected && lastFocus.focus) { try { lastFocus.focus({ preventScroll: true }); } catch (e) { /* noop */ } }
     lastFocus = null;
   }
-  /* ---------- first-visit onboarding: selectable previews + one «Подтвердить» button ---------- */
+  /* ---------- first-visit onboarding: bottom-docked panel, page stays visible and scrollable ---------- */
   let onboardSel = 'hub', onboardClosing = false;
   function onboardingHtml(sel) {
     function card(kind, title, desc) {
@@ -312,19 +312,17 @@
       '</button>';
     }
     return '<div class="onboard" id="onboard">' +
-      '<div class="onboard-backdrop" aria-hidden="true"></div>' +
-      '<div class="onboard-dialog" role="dialog" aria-modal="true" aria-labelledby="onboardTitle" aria-describedby="onboardSub" tabindex="-1">' +
-        '<div class="onboard-head"><div class="onboard-eyebrow">OpenRanobe</div>' +
+      '<div class="onboard-dialog" role="dialog" aria-modal="false" aria-labelledby="onboardTitle" aria-describedby="onboardSub" tabindex="-1">' +
+        '<div class="onboard-head"><div class="onboard-head-txt"><div class="onboard-eyebrow">OpenRanobe</div>' +
           '<h2 id="onboardTitle">Выберите оформление</h2>' +
           '<p id="onboardSub">Нажмите на карточку, чтобы примерить оформление · позже можно поменять в настройках</p></div>' +
+          '<button type="button" class="btn btn-primary onboard-confirm" id="onboardConfirm" data-act="onboard-confirm"' + (sel ? '' : ' disabled') + '>' + I('check') + 'Подтвердить</button>' +
+        '</div>' +
         '<div class="onboard-cards" role="radiogroup" aria-label="Оформление">' +
           card('hub', 'Хаб', 'Тёмный, в духе RanobeHub: оранжевый акцент, плотные карточки') +
           card('lib', 'Либ', 'В духе RanobeLib: тёмно-синий, баннер-обложка, компактные списки') +
         '</div>' +
-        '<div class="onboard-foot">' +
-          '<button type="button" class="btn btn-primary btn-lg onboard-confirm" id="onboardConfirm" data-act="onboard-confirm"' + (sel ? '' : ' disabled') + '>' + I('check') + 'Подтвердить</button>' +
-          '<span class="onboard-foot-note">' + I('info') + '<span>Стрелки ← → переключают оформление, Enter подтверждает</span></span>' +
-        '</div>' +
+        '<div class="onboard-foot"><span class="onboard-foot-note">' + I('info') + '<span>Стрелки ← → переключают оформление, Enter подтверждает · страница доступна для прокрутки</span></span></div>' +
       '</div></div>';
   }
   /* Live preview behind the modal: temporarily apply the selected skin (not persisted until «Подтвердить»). */
@@ -362,7 +360,8 @@
     onboardOpen = true; onboardClosing = false;
     onboardSel = 'hub';
     siteOverlays.innerHTML = onboardingHtml(onboardSel);
-    document.documentElement.classList.add('no-scroll', 'onboarding-live');
+    document.documentElement.classList.add('onboarding-live');
+    document.documentElement.classList.remove('no-scroll');
     const first = siteOverlays.querySelector('.onboard-card.is-sel');
     if (first) { try { first.focus({ preventScroll: true }); } catch (e) { /* noop */ } }
   }
@@ -379,7 +378,6 @@
       /* preview already applied the skin; setUi persists it (and re-renders if it was not previewed) */
       setUi({ skin: sk, theme: 'dark' });
       OR.toast('Оформление «' + (sk === 'lib' ? 'Либ' : 'Хаб') + '» выбрано');
-      try { window.scrollTo(0, 0); } catch (e) { /* noop */ }
     };
     if (root && !OR.reducedMotion()) {
       const btns = siteOverlays.querySelectorAll('.onboard button');
@@ -655,9 +653,8 @@
         finishOnboarding();
         return;
       }
-      if (e.key === 'Tab') { trapFocus(e); return; }
       if (e.key === 'Escape') { e.preventDefault(); return; }
-      return;
+      return; /* Tab and other keys: the home page below stays reachable/scrollable */
     }
     if (settingsOpen) {
       if (e.key === 'Escape') { e.preventDefault(); closeSiteSettings(); return; }
