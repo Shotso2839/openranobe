@@ -605,3 +605,149 @@ html[data-skin="lib"] .site-settings-modal .ss-hint{color:var(--ov-muted)}
   .onboard-txt span{font-size:12.5px}
   .onboard-head p{font-size:13px}
 }
+
+/* =====================================================================
+   Batch 4 — global motion: View Transitions, onboarding select+confirm,
+   exit animations, toasts, micro-interactions, reduced motion
+   ===================================================================== */
+.sr-only{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* ---------- View Transitions API: page cross-fade + chapter-title shared element (Hub timings) ---------- */
+::view-transition-group(*){animation-duration:.4s;animation-timing-function:cubic-bezier(.16,1,.3,1)}
+::view-transition-old(root){animation:vtPageOut .21s ease both;mix-blend-mode:normal}
+::view-transition-new(root){animation:vtPageIn .42s cubic-bezier(.16,1,.3,1) both;mix-blend-mode:normal}
+@keyframes vtPageOut{to{opacity:0;transform:translateY(-6px) scale(.995)}}
+@keyframes vtPageIn{from{opacity:0;transform:translateY(10px) scale(.995)}to{opacity:1;transform:none}}
+::view-transition-group(chapter-title-transition){animation-duration:.46s;animation-timing-function:cubic-bezier(.16,1,.3,1)}
+::view-transition-old(chapter-title-transition){animation:vtChOut .21s ease both}
+::view-transition-new(chapter-title-transition){animation:vtChIn .42s cubic-bezier(.16,1,.3,1) 35ms both}
+::view-transition-image-pair(chapter-title-transition){overflow:clip;border-radius:6px}
+@keyframes vtChOut{to{opacity:0;transform:translateY(-5px) scale(.99)}}
+@keyframes vtChIn{from{opacity:0;transform:translateY(16px) scale(.985)}to{opacity:1;transform:none}}
+/* the shared element should not fall back to a plain cross-fade while it morphs */
+::view-transition-old(chapter-title-transition),::view-transition-new(chapter-title-transition){mix-blend-mode:normal}
+
+/* ---------- theme switch: brief smooth colour transition ---------- */
+html.theme-anim *,html.theme-anim *::before,html.theme-anim *::after{transition-property:background-color,border-color,color,fill,stroke,box-shadow,outline-color,transform,opacity!important;transition-duration:.22s!important;transition-timing-function:ease!important;transition-delay:0s!important}
+
+/* ---------- sliding tabs indicator (shared; ink colour follows the skin accent) ---------- */
+.tabs-ink{position:absolute;left:0;bottom:-1px;z-index:1;width:0;height:2px;border-radius:2px;background:var(--ui-accent);opacity:0;pointer-events:none;transition:transform .3s cubic-bezier(.2,.8,.2,1),width .3s cubic-bezier(.2,.8,.2,1),opacity .18s ease}
+.tabs-ink.is-on{opacity:1}
+.tabs-head.has-ink .tab-btn::after,.tabs.has-ink .tab::after{display:none}
+.tab-anim{animation:tabAnim .28s cubic-bezier(.2,.8,.2,1) both}
+@keyframes tabAnim{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* ---------- micro-interactions (120–180ms ease; focus-visible rings untouched) ---------- */
+.gpill,.chip{transition:background-color .18s ease,border-color .18s ease,color .18s ease,transform .12s ease}
+.gpill:active,.chip:active,.preset-chip:active,.f-opt:active,.ss-theme:active,.s-seg-btn:active,.seg-btn:active,.top-tab:active{transform:scale(.96)}
+.preset-chip,.f-opt,.ss-theme,.ss-card,.s-seg-btn,.seg-btn,.top-tab,.toc-order{will-change:auto}
+.preset-chip,.f-opt,.ss-theme,.ss-card,.s-seg-btn{transition:background-color .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease,transform .12s ease}
+.icon-btn{transition:background-color .18s ease,color .18s ease,border-color .18s ease,transform .12s ease}
+.icon-btn:active{transform:scale(.93)}
+.bcard:active{transform:translateY(-1px) scale(.992)}
+.cont-card:active,.rank-item:active{transform:translateY(0) scale(.995)}
+.tab,.tab-btn{transition:color .16s ease,opacity .16s ease}
+.tab:active,.tab-btn:active{opacity:.72}
+.btn:focus-visible,.icon-btn:focus-visible,.gpill:focus-visible,.chip:focus-visible,.tab:focus-visible,.tab-btn:focus-visible,.bc-tool:focus-visible,.book-volume-trigger:focus-visible,.chapter-row:focus-visible,.rt-nav-btn:focus-visible,.rt-tool:focus-visible,.rt-cover:focus-visible,.toc-more:focus-visible,.preset-chip:focus-visible,.f-opt:focus-visible,.s-theme:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}
+.hub-reader .rt-nav-btn:focus-visible,.hub-reader .rt-tool:focus-visible,.hub-reader .rt-cover:focus-visible{outline-color:var(--r-accent);outline-offset:1px}
+
+/* ---------- overlay exit animations (kept in DOM until .is-closing finishes) ---------- */
+@keyframes fadeOut{to{opacity:0}}
+@keyframes slideROut{to{transform:translateX(40px);opacity:0}}
+@keyframes slideLOut{to{transform:translateX(-40px);opacity:0}}
+@keyframes modalOut{to{opacity:0;transform:translateY(10px) scale(.98)}}
+@keyframes sheetOut{to{opacity:0;transform:translateY(40px)}}
+@keyframes sheetDown{to{opacity:0;transform:translateY(44px)}}
+@keyframes drawerOut{to{transform:translateX(40px);opacity:0}}
+@keyframes lbOut{to{opacity:0}}
+@keyframes lpPopOut{to{opacity:0;transform:translateY(-4px) scale(.985)}}
+@keyframes obOut{to{opacity:0;transform:translateY(14px) scale(.985)}}
+.drawer-wrap.is-closing .drawer-bg,.overlay.is-closing .overlay-backdrop,.ov-site-settings.is-closing .overlay-backdrop{animation:fadeOut .2s ease both}
+.drawer-wrap.is-closing .drawer-right{animation:slideROut .24s cubic-bezier(.2,.8,.2,1) both}
+.drawer-wrap.is-closing .drawer-left{animation:slideLOut .24s cubic-bezier(.2,.8,.2,1) both}
+.site-set-wrap.is-closing .drawer-right{animation:slideROut .24s cubic-bezier(.2,.8,.2,1) both}
+.overlay.is-closing .settings-modal{animation:modalOut .2s cubic-bezier(.2,.8,.2,1) both}
+.ov-site-settings.is-closing .site-settings-modal{animation:sheetDown .22s cubic-bezier(.2,.8,.2,1) both}
+.overlay.is-closing .toc-modal{animation:sheetOut .22s cubic-bezier(.2,.8,.2,1) both}
+.overlay.is-closing .comments-drawer{animation:drawerOut .22s cubic-bezier(.2,.8,.2,1) both}
+.overlay.is-closing .lb{animation:lbOut .18s ease both}
+.onboard.is-closing .onboard-dialog{animation:obOut .24s cubic-bezier(.2,.8,.2,1) both}
+.onboard.is-closing .onboard-backdrop{animation:fadeOut .24s ease both}
+@media (max-width:760px){
+  html[data-skin="hub"] .site-set-wrap.is-closing .site-set-drawer{animation:sheetDown .22s cubic-bezier(.2,.8,.2,1) both}
+  .overlay.is-closing .toc-modal,.overlay.is-closing .settings-modal{animation:sheetOut .22s cubic-bezier(.2,.8,.2,1) both}
+}
+
+/* ---------- rating popover exit + description disclosures ---------- */
+.lp-rate-pop.is-closing{animation:lpPopOut .15s ease both!important;pointer-events:none}
+.desc-more .ic{transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+.desc-more.is-open .ic{transform:rotate(180deg)}
+.book-desc.is-open,.about-desc-wrap:not(.is-clamped){animation:descOpen .28s cubic-bezier(.2,.8,.2,1) both}
+@keyframes descOpen{from{opacity:.35;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.about-desc-wrap{transition:max-height .28s cubic-bezier(.2,.8,.2,1)}
+
+/* ---------- comments: local comment enter, spoiler reveal ---------- */
+.c-thread-local{animation:cEnter .3s cubic-bezier(.2,.8,.2,1) both}
+@keyframes cEnter{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.c-isp.is-open .c-isp-txt{animation:ispIn .2s ease both}
+@keyframes ispIn{from{opacity:0}to{opacity:1}}
+
+/* ---------- toasts ---------- */
+.toasts{position:fixed;left:50%;bottom:24px;z-index:260;display:flex;flex-direction:column;align-items:center;gap:8px;transform:translateX(-50%);pointer-events:none;width:max-content;max-width:calc(100vw - 24px)}
+.toast{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:10px 16px 10px 13px;border-radius:999px;background:rgba(18,20,23,.95);color:#f3efe9;border:1px solid rgba(255,255,255,.1);box-shadow:0 16px 44px rgba(0,0,0,.42);font-family:var(--f-ui);font-size:13px;font-weight:600;line-height:1.35;opacity:0;transform:translateY(14px) scale(.96);transition:opacity .2s ease,transform .24s cubic-bezier(.2,.8,.2,1)}
+.toast .ic{font-size:15px;color:var(--success,#55c98a);flex:none;stroke-width:2.2}
+html[data-skin="lib"] .toast{border-radius:5px;border-color:#2c3a4d;background:rgba(14,20,30,.96)}
+html[data-skin="lib"] .toast .ic{color:var(--ok,#4caf50)}
+.toast.is-on{opacity:1;transform:none}
+.toast.is-off{opacity:0;transform:translateY(8px) scale(.97)}
+.toast span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:600px){
+  .toasts{bottom:16px}
+  .toast{font-size:12.5px;padding:9px 14px 9px 11px}
+}
+
+/* ---------- onboarding v2: preview-select cards + one «Подтвердить» button ---------- */
+.onboard-card{padding:12px 12px 14px;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease,background-color .18s ease}
+.onboard-card:hover{transform:translateY(-2px)}
+.onboard-card.is-sel{border-color:#ff9174;background:#1b1e24;box-shadow:0 0 0 1px rgba(255,145,116,.6),0 18px 44px rgba(0,0,0,.42)}
+.onboard-card-lib.is-sel{border-color:#42a5f5;background:#171d26;box-shadow:0 0 0 1px rgba(66,165,245,.65),0 18px 44px rgba(0,0,0,.42)}
+.onboard-card.is-sel:hover,.onboard-card.is-sel:focus-visible{border-color:#ff9174;box-shadow:0 0 0 1px rgba(255,145,116,.6),0 18px 44px rgba(0,0,0,.42)}
+.onboard-card-lib.is-sel:hover,.onboard-card-lib.is-sel:focus-visible,.onboard-card-lib.is-sel:hover,.onboard-card-lib.is-sel:focus-visible{border-color:#42a5f5;box-shadow:0 0 0 1px rgba(66,165,245,.65),0 18px 44px rgba(0,0,0,.42)}
+.onboard-card:focus-visible{outline:2px solid #ff9174;outline-offset:3px}
+.onboard-card-lib:focus-visible{outline-color:#42a5f5}
+.onboard-card .onboard-check{position:absolute;top:18px;right:18px;display:grid;place-items:center;width:28px;height:28px;padding:0;border-radius:50%;background:#ff9174;color:#1a120d;box-shadow:0 6px 18px rgba(0,0,0,.45);opacity:0;transform:scale(.55);transition:opacity .16s ease,transform .22s cubic-bezier(.3,1.45,.5,1)}
+.onboard-card-lib .onboard-check{background:#42a5f5;color:#07121f}
+.onboard-card.is-sel .onboard-check{opacity:1;transform:none}
+.onboard-check .ic{width:16px;height:16px;stroke-width:2.7}
+.onboard-check em{display:none}
+.onboard-foot{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:22px}
+.onboard-confirm{min-width:220px;flex:0 0 auto;height:50px;padding:0 26px;font-size:15px;font-weight:700;border-radius:14px;background:#c6431f;color:#fff;box-shadow:0 12px 28px rgba(198,67,31,.3);transition:background-color .16s ease,transform .12s ease,box-shadow .16s ease,opacity .16s ease}
+.onboard-confirm:hover{background:#dd4c24;box-shadow:0 14px 32px rgba(198,67,31,.4)}
+.onboard-confirm:active{transform:translateY(1px) scale(.99)}
+.onboard-confirm[disabled]{opacity:.42;filter:grayscale(.5);box-shadow:none;cursor:not-allowed}
+.onboard-confirm .ic{font-size:16px;stroke-width:2.4}
+.onboard-foot-note{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;line-height:1.4;color:#8f8a84}
+.onboard-foot-note .ic{font-size:14px;flex:none;color:#ff9174}
+/* live preview of the selected skin behind the modal */
+html.onboarding-live #shell{filter:blur(4px) saturate(.92);transition:filter .25s ease;pointer-events:none}
+html.onboarding-live .onboard-backdrop{background:rgba(5,7,10,.66);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}
+html.onboarding-live .hdr{position:relative}
+@media (max-width:620px){
+  .onboard-foot{gap:10px;margin-top:16px}
+  .onboard-confirm{flex:1 1 100%;width:100%}
+  .onboard-foot-note{font-size:11.5px;padding:0 2px}
+  .onboard-card{padding:10px 10px 12px;border-radius:16px;gap:10px}
+  .onboard-card .onboard-check{width:26px;height:26px;top:15px;right:15px}
+  .onboard-prev{height:112px}
+  .onboard-cards{gap:8px;margin-top:14px}
+  .onboard-head h2{font-size:23px}
+}
+
+/* ---------- reduced motion: no view-transition choreography, no entry keyframes ---------- */
+@media (prefers-reduced-motion:reduce){
+  ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:.001ms!important;animation-delay:0s!important}
+  .toast,.toasts .toast{transition:none}
+  .hub-reader .r-head,.hub-reader .r-content,.hub-reader .r-pager,.hub-reader .r-quick,.hub-reader .r-comments,.c-thread-local,.tab-anim,.bc-search,.book-desc.is-open{animation:none!important}
+  .book-volume-panel,.about-desc-wrap{transition:none!important}
+  html.onboarding-live #shell{filter:blur(3px)}
+}

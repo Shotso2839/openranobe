@@ -434,7 +434,7 @@
   const SETTINGS_KEY = 'ranobe:settings';
   const FONT_STACKS = {
     system: 'system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif',
-    opensans: '"Open Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif',
+    opensans: '"Open Sans Variable","Open Sans",Tahoma,sans-serif',
     literata: '"Literata",Georgia,"Times New Roman",serif',
     ptserif: '"PT Serif",Georgia,"Times New Roman",serif',
     alegreya: '"Alegreya",Georgia,"Times New Roman",serif',
@@ -459,8 +459,8 @@
 
   OR.PRESETS = {
     hub: {
-      id: 'hub', label: 'Как в Хабе', desc: 'Open Sans · 17 px · 1,55 · 920 px · без красной строки · по левому краю',
-      settings: { theme: 'dark', font: 'opensans', fontSize: 17, lineHeight: 1.55, width: 920, align: 'left', indent: false, indentSize: 1.5, paraSpacing: 1.05, letterSpacing: 0, weight: 400, hyphens: false, dropcap: false, customBg: '#111313', customText: '#CECAC3' }
+      id: 'hub', label: 'Как в Хабе', desc: 'Open Sans · 17 px · 1,55 · 920 px · абзац 1,0 em · трекинг −0,006 em · без красной строки',
+      settings: { theme: 'dark', font: 'opensans', fontSize: 17, lineHeight: 1.55, width: 920, align: 'left', indent: false, indentSize: 1.5, paraSpacing: 1.0, letterSpacing: -0.006, weight: 400, hyphens: false, dropcap: false, customBg: '#151719', customText: '#D9D8D2' }
     },
     lib: {
       id: 'lib', label: 'Как в Либе', desc: 'Системный шрифт · 17 px · 1,6 · 880 px · красная строка · по левому краю',
@@ -502,7 +502,7 @@
       s.indent = typeof raw.indent === 'boolean' ? raw.indent : base.indent;
       s.indentSize = Math.round(clampNum(raw.indentSize, 0.8, 3, base.indentSize) * 10) / 10;
       s.paraSpacing = Math.round(clampNum(raw.paraSpacing, 0, 2, base.paraSpacing) * 20) / 20;
-      s.letterSpacing = Math.round(clampNum(raw.letterSpacing, 0, 0.05, base.letterSpacing) * 200) / 200;
+      s.letterSpacing = Math.round(clampNum(raw.letterSpacing, -0.02, 0.05, base.letterSpacing) * 1000) / 1000;
       const w = Number(raw.weight);
       s.weight = (w === 400 || w === 500 || w === 600) ? w : 400;
       s.hyphens = !!raw.hyphens;
@@ -642,4 +642,64 @@
   };
 
   OR.counts = function (n, forms) { return OR.num(n) + NB + OR.plural(n, forms); };
+
+  /* ---------- motion, view transitions, toasts (batch 4) ---------- */
+  OR.reducedMotion = function () {
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
+  };
+  /* Exit animation: mark the overlay root as closing, run cb() when the CSS out-animation ends (or after a safety timeout). */
+  OR.animateOut = function (root, cb, ms) {
+    if (!root || !root.isConnected || OR.reducedMotion()) { if (cb) cb(); return; }
+    /* the .is-closing class starts CSS exit animations on the overlay parts; wait for the longest one */
+    root.classList.add('is-closing');
+    setTimeout(function () { if (cb) cb(); }, Math.max(120, Number(ms) || 300));
+  };
+  /* Route/page transitions through the View Transitions API (graceful fallback: run update() directly). */
+  OR.supportsVT = function () { return typeof document.startViewTransition === 'function' && !OR.reducedMotion(); };
+  OR.withViewTransition = function (update) {
+    if (!OR.supportsVT() || document.visibilityState === 'hidden') return Promise.resolve().then(update);
+    let t;
+    try { t = document.startViewTransition(function () { return update(); }); }
+    catch (e) { return Promise.resolve().then(update); }
+    if (t && t.finished && t.finished.catch) t.finished.catch(function () {});
+    if (t && t.ready && t.ready.catch) t.ready.catch(function () {});
+    if (t && t.updateCallbackDone && t.updateCallbackDone.catch) t.updateCallbackDone.catch(function () {});
+    return Promise.resolve(t && t.updateCallbackDone).catch(function () {});
+  };
+  /* Brief colour transition around a theme switch. */
+  OR.themePulse = function (fn) {
+    const d = document.documentElement;
+    if (OR.reducedMotion()) { fn(); return; }
+    d.classList.add('theme-anim');
+    try { fn(); } finally {
+      clearTimeout(OR.themePulse._t);
+      OR.themePulse._t = setTimeout(function () { d.classList.remove('theme-anim'); }, 260);
+    }
+  };
+  /* Small bottom toast for local actions. */
+  OR.toast = function (text, opts) {
+    if (!text) return;
+    opts = opts || {};
+    let host = document.getElementById('toasts');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'toasts';
+      host.className = 'toasts';
+      host.setAttribute('role', 'status');
+      host.setAttribute('aria-live', 'polite');
+      document.body.appendChild(host);
+    }
+    const el = document.createElement('div');
+    el.className = 'toast' + (opts.kind === 'error' ? ' is-error' : '');
+    el.innerHTML = OR.icon(opts.icon || 'check') + '<span>' + OR.esc(text) + '</span>';
+    host.appendChild(el);
+    while (host.children.length > 3) host.removeChild(host.firstElementChild);
+    requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.add('is-on'); }); });
+    const ttl = Number(opts.ms) > 0 ? Number(opts.ms) : 2200;
+    setTimeout(function () {
+      el.classList.remove('is-on');
+      el.classList.add('is-off');
+      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 260);
+    }, ttl);
+  };
 })();

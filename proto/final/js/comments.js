@@ -311,6 +311,7 @@
     this.setWholeFlag(false);
     this.render();
     ta.focus();
+    OR.toast('Комментарий сохранён · хранится в этом браузере');
   };
 
   Comments.prototype.armDelete = function (btn) {
@@ -345,6 +346,7 @@
         if (this._delTimer) { clearTimeout(this._delTimer); this._delTimer = null; }
         OR.localComments.remove(this.key, del.getAttribute('data-cm-del'));
         this.render();
+        OR.toast('Комментарий удалён');
       } else {
         this.armDelete(del);
       }

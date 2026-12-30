@@ -187,8 +187,9 @@
     opts = opts || {};
     return '<a class="s-card" href="#/book/' + book.id + '" title="' + E(book.title) + '">' +
       '<div class="s-cover">' + coverImg(book, opts) +
+        '<span class="s-shade" aria-hidden="true"></span>' +
         (OR.ratingSources(book).length ? '<span class="cover-badge rating" title="Рейтинг">' + OR.ratingEntries(book) + '</span>' : '') +
-        '<span class="cover-badge chapters">' + OR.num(book.chapterCount) + ' гл.</span>' +
+        '<span class="cover-badge chapters">Глава ' + OR.num(book.chapterCount) + '</span>' +
       '</div>' +
       '<div class="s-title">' + E(book.title) + '</div>' +
       '<div class="s-sub">' + E(OR.shortAuthor(book.author)) + '</div>' +
@@ -238,12 +239,14 @@
       return '<a class="chip chip-outline" href="#/catalog?genre=' + encodeURIComponent(g.name) + '">' + E(g.name) + ' <span class="chip-count">' + OR.num(g.count) + '</span></a>';
     }).join('');
     return '<div class="wrap home-top">' +
-        '<div class="home-head"><h1>Библиотека ранобэ</h1><p class="home-stats">' + E(stats) + '</p></div>' +
-        '<form class="home-search" id="homeSearchForm" role="search" autocomplete="off">' +
-          '<span class="hs-ico">' + I('search') + '</span>' +
-          '<input id="homeSearchInput" type="search" name="q" placeholder="Название, автор или оригинал…" aria-label="Поиск по каталогу" autocomplete="off" spellcheck="false">' +
-          '<button class="btn btn-primary hs-btn" type="submit">Найти</button>' +
-        '</form>' +
+        '<div class="home-tools">' +
+          '<form class="home-search" id="homeSearchForm" role="search" autocomplete="off">' +
+            '<span class="hs-ico">' + I('search') + '</span>' +
+            '<input id="homeSearchInput" type="search" name="q" placeholder="Название, автор или оригинал…" aria-label="Поиск по каталогу" autocomplete="off" spellcheck="false">' +
+            '<button class="btn btn-primary hs-btn" type="submit">Найти</button>' +
+          '</form>' +
+          '<p class="home-stats">' + E(stats) + '</p>' +
+        '</div>' +
         '<div class="home-genres" aria-label="Жанры">' + chips +
           '<a class="chip chip-more" href="#/catalog">Все жанры ' + I('chev-right') + '</a>' +
         '</div>' +
@@ -766,8 +769,29 @@
     '</div>';
   }
 
+  function hubTocPanelHtml(book) {
+    /* RanobeHub book page: toolbar (Поиск toggle + field, Сначала старые, Развернуть показанные) + one accordion container */
+    return '<div class="chapters chapters--hub">' +
+      '<div class="book-contents-tools">' +
+        '<button type="button" class="bc-tool bc-search-toggle" data-toc="search-toggle" aria-expanded="false" aria-controls="hubTocSearch">' + I('search') + '<span>Поиск</span></button>' +
+        '<div class="bc-search" id="hubTocSearch" data-toc-search-field hidden>' +
+          '<span class="bc-search-ic" aria-hidden="true">' + I('search') + '</span>' +
+          '<input type="search" data-toc-search placeholder="Поиск по главам" autocomplete="off" aria-label="Поиск по главам">' +
+          '<button type="button" class="bc-search-clear" data-toc-clear tabindex="-1" aria-label="Очистить">' + I('x') + '</button>' +
+        '</div>' +
+        '<button type="button" class="bc-tool" data-toc="order" data-toc-order title="Порядок глав">' + I('sort') + '<span data-toc-order-label>Сначала старые</span></button>' +
+        '<button type="button" class="bc-tool" data-toc="expand-all" data-toc-expand aria-expanded="false" title="Развернуть все показанные тома">' + I('chev-down') + '<span data-toc-expand-label>Развернуть показанные</span></button>' +
+      '</div>' +
+      '<div class="toc-list toc-list--hub" data-book="' + book.id + '"></div>' +
+    '</div>';
+  }
+
   function tocPanelHtml(book, total, vols, teamsN) {
-    return '<div class="chapters">' +
+    if (skin() === 'hub') return hubTocPanelHtml(book);
+    const libTeams = OR.teamsOf(book).length
+      ? '<div class="toc-teams" aria-label="Команды перевода">' + teamChipsLib(book, true) + '</div>'
+      : '';
+    return '<div class="chapters">' + libTeams +
       '<div class="toc-bar">' +
         '<div class="toc-sum">' + OR.num(total) + NB + chaptersWord(total) + ' · ' + vols + NB + volsWord(vols) +
           (teamsN ? ' · ' + teamsN + NB + OR.plural(teamsN, ['переводчик', 'переводчика', 'переводчиков']) : '') + '</div>' +
@@ -797,11 +821,13 @@
   function teamInitials(name) {
     return OR.initials(name);
   }
-  function teamChipsLib(book) {
+  function teamChipsLib(book, withBell) {
     const teams = OR.teamsOf(book);
     if (!teams.length) return '<span class="muted-text">Команды перевода не указаны</span>';
     return teams.map(function (t) {
-      return '<a class="team-chip" href="#/catalog?q=' + encodeURIComponent(t) + '" title="Книги команды перевода: ' + E(t) + '"><i class="team-av av-t' + (OR.tone(t) % 6) + '" aria-hidden="true">' + E(teamInitials(t)) + '</i><b>' + E(t) + '</b></a>';
+      return '<a class="team-chip" href="#/catalog?q=' + encodeURIComponent(t) + '" title="Книги команды перевода: ' + E(t) + '"><i class="team-av av-t' + (OR.tone(t) % 6) + '" aria-hidden="true">' + E(teamInitials(t)) + '</i><b>' + E(t) + '</b>' +
+        (withBell ? '<span class="team-bell" aria-hidden="true" title="Подписка на команду появится позже">' + I('bell') + '</span>' : '') +
+      '</a>';
     }).join('');
   }
   function descParas(book) {
@@ -866,7 +892,7 @@
     const pop = panel.querySelector('[data-lp-rate-pop]');
     const openBtn = panel.querySelector('[data-lib="rate-open"]');
     const cap = panel.querySelector('[data-lp-rate-cap]');
-    let noteTimer = null, savedTimer = null;
+    let noteTimer = null, savedTimer = null, popTimer = null;
     function currentRating() {
       const e = OR.library.get(book.id);
       return (e && e.rating != null) ? e.rating : null;
@@ -888,10 +914,23 @@
     }
     function setOpen(open) {
       if (!ratingEl || !pop || !openBtn) return;
-      ratingEl.classList.toggle('is-open', open);
-      pop.hidden = !open;
+      clearTimeout(popTimer);
       openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) {
+        ratingEl.classList.add('is-open');
+        pop.classList.remove('is-closing');
+        pop.hidden = false;
+        setHover(0);
+        return;
+      }
+      const wasOpen = ratingEl.classList.contains('is-open') && !pop.hidden;
+      ratingEl.classList.remove('is-open');
       setHover(0);
+      if (pop.hidden || !wasOpen) { pop.hidden = true; return; }
+      if (OR.reducedMotion()) { pop.hidden = true; pop.classList.remove('is-closing'); return; }
+      /* real exit animation: keep the popover in the DOM until the keyframes finish */
+      pop.classList.add('is-closing');
+      popTimer = setTimeout(function () { pop.hidden = true; pop.classList.remove('is-closing'); }, 150);
     }
     function sync(entry) {
       const e = entry || OR.library.normalize({});
@@ -919,22 +958,23 @@
       if (cap) cap.textContent = rateCapText(rated ? e.rating : null);
       panel.classList.toggle('has-entry', !OR.library.isEmpty(e));
     }
-    function commit(patch) {
+    function commit(patch, toastText) {
       const entry = OR.library.save(book.id, patch);
       sync(entry);
       flashSaved();
+      if (toastText) OR.toast(toastText);
       return entry;
     }
     panel.addEventListener('change', function (e) {
       const sel = e.target.closest('[data-lib="status"]');
-      if (sel) commit({ status: sel.value || null });
+      if (sel) commit({ status: sel.value || null }, 'Статус обновлён');
     });
     panel.addEventListener('click', function (e) {
       const b = e.target.closest('[data-lib]');
       if (!b) return;
       const act = b.getAttribute('data-lib');
       const cur = OR.library.get(book.id) || OR.library.normalize({});
-      if (act === 'like') { commit({ liked: !cur.liked }); return; }
+      if (act === 'like') { commit({ liked: !cur.liked }, !cur.liked ? 'Добавлено в «Нравится»' : 'Убрано из «Нравится»'); return; }
       if (act === 'rate-open') {
         if (!pop) return;
         const willOpen = pop.hidden;
@@ -948,7 +988,8 @@
       if (act === 'rate') {
         const v = Number(b.getAttribute('data-v')) || 0;
         if (!v) return;
-        commit({ rating: cur.rating === v ? null : v });
+        const unrate = cur.rating === v;
+        commit({ rating: unrate ? null : v }, unrate ? 'Оценка снята' : 'Оценка ' + v + ' / 10 сохранена');
         setHover(0);
       }
     });
@@ -1002,7 +1043,7 @@
       ta.addEventListener('blur', function () {
         if (noteTimer) { clearTimeout(noteTimer); noteTimer = null; }
         const cur = OR.library.get(book.id);
-        if ((cur ? cur.note : '') !== ta.value) commit({ note: ta.value });
+        if ((cur ? cur.note : '') !== ta.value) commit({ note: ta.value }, 'Заметка сохранена');
       });
     }
     sync(OR.library.get(book.id));
@@ -1051,15 +1092,20 @@
       } else if (name === 'chapters') {
         tabBody.innerHTML = tocPanelHtml(book, total, (book.volumes || []).length, OR.teamsOf(book).length);
         let volIndex = 0, shown = null;
-        if (hasProg && pos >= 0) {
-          const item = idx.flat[pos];
-          const vi = (book.volumes || []).indexOf(item.vol);
-          if (vi >= 0) volIndex = vi;
-          let inVol = 0;
-          for (let i = 0; i < pos; i++) if (idx.flat[i].vol === item.vol) inVol++;
-          shown = Math.max(60, Math.min(200, inVol + 20));
+        if (skin() === 'lib') {
+          shown = (hasProg && pos >= 0) ? Math.max(60, Math.min(300, pos + 20)) : 60;
+          OR.toc.reset(book, { lib: true, shown: shown });
+        } else {
+          if (hasProg && pos >= 0) {
+            const item = idx.flat[pos];
+            const vi = (book.volumes || []).indexOf(item.vol);
+            if (vi >= 0) volIndex = vi;
+            let inVol = 0;
+            for (let i = 0; i < pos; i++) if (idx.flat[i].vol === item.vol) inVol++;
+            shown = Math.max(60, Math.min(200, inVol + 20));
+          }
+          OR.toc.reset(book, { volIndex: volIndex, shown: shown });
         }
-        OR.toc.reset(book, { volIndex: volIndex, shown: shown });
         OR.toc.refresh();
         const cur = tabBody.querySelector('.toc-row.is-current');
         if (cur) {
@@ -1072,7 +1118,44 @@
         mountBlock(root, 12);
       }
       tabBody.scrollTop = 0;
+      /* soft content enter on tab switch */
+      tabBody.classList.remove('tab-anim');
+      void tabBody.offsetWidth;
+      tabBody.classList.add('tab-anim');
     }
+
+    /* sliding underline indicator under the active tab (both skins) */
+    let ink = null, inkRaf = 0;
+    function layoutInk() {
+      if (!tabsRoot) return;
+      if (!ink) {
+        /* keep sticky positioning when the skin uses it; otherwise make the bar the ink's containing block */
+        if (getComputedStyle(tabsRoot).position === 'static') tabsRoot.style.position = 'relative';
+        ink = document.createElement('span');
+        ink.className = 'tabs-ink';
+        ink.setAttribute('aria-hidden', 'true');
+        tabsRoot.appendChild(ink);
+        tabsRoot.classList.add('has-ink');
+      }
+      const active = tabBtns.find(function (b) { return b.classList.contains('is-on') || b.classList.contains('is-active'); });
+      if (!active) { ink.classList.remove('is-on'); return; }
+      const x = active.offsetLeft, w = active.offsetWidth;
+      if (!ink.classList.contains('is-on')) {
+        ink.style.width = w + 'px';
+        ink.style.transform = 'translateX(' + x + 'px)';
+        void ink.offsetWidth;
+        ink.classList.add('is-on');
+      } else {
+        ink.style.width = w + 'px';
+        ink.style.transform = 'translateX(' + x + 'px)';
+      }
+    }
+    function scheduleInk() {
+      if (inkRaf) return;
+      inkRaf = requestAnimationFrame(function () { inkRaf = 0; layoutInk(); });
+    }
+    window.addEventListener('resize', scheduleInk);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (tabsRoot.isConnected) layoutInk(); });
     function selectTab(name, updateUrl) {
       if (TABS.indexOf(name) < 0) name = 'about';
       tabBtns.forEach(function (b) {
@@ -1087,6 +1170,7 @@
         if (location.hash !== hash) history.replaceState(null, '', hash);
       }
       fillTab(name);
+      requestAnimationFrame(layoutInk);
     }
     if (tabsRoot) {
       tabsRoot.addEventListener('click', function (e) {
@@ -1198,23 +1282,20 @@
   }
 
   function bookLibHtml(book, ctx) {
-    const idx = ctx.idx, total = ctx.total, hasProg = ctx.hasProg, pos = ctx.pos, pct = ctx.pct;
+    const total = ctx.total, hasProg = ctx.hasProg, pos = ctx.pos, pct = ctx.pct;
     const cover = OR.coverUrl(book);
     const teams = OR.teamsOf(book);
     const ratingSources = OR.ratingSources(book);
     const viewSources = OR.viewSources(book);
-    const needClamp = String(book.description || '').length > 420;
 
-    const heroBadges =
-      ratingSources.map(function (s) {
-        const m = OR.sourceMeta(s.source);
-        return '<span class="bb-badge bb-rating" title="Рейтинг · ' + E(m.name) + '">' + I('star') + '<b>' + OR.rating(s.value) + '</b>' + OR.sourceIcon(s.source, 'rating') + '<em>рейтинг</em></span>';
-      }).join('') +
-      viewSources.map(function (s) {
-        const m = OR.sourceMeta(s.source);
-        return '<span class="bb-badge" title="Просмотры · ' + E(m.name) + '">' + I('eye') + '<b>' + OR.fmtViews(s.value) + '</b>' + OR.sourceIcon(s.source, 'views') + '<em>прочтений</em></span>';
-      }).join('') +
-      '<span class="bb-badge" title="Количество глав">' + I('book') + '<b>' + OR.num(total) + '</b><em>' + chaptersWord(total) + '</em></span>';
+    const rateRows = ratingSources.map(function (s) {
+      const m = OR.sourceMeta(s.source);
+      return '<div class="lr-line"><span class="lr-lbl">Тайтл</span><span class="lr-main lr-rate">' + I('star') + '<b>' + OR.rating(s.value) + '</b>' + OR.sourceIcon(s.source, 'rating') + '<em>' + E(m.name) + '</em></span></div>';
+    }).join('') || '<div class="lr-line"><span class="lr-lbl">Тайтл</span><span class="lr-main lr-rate"><b>—</b></span></div>';
+    const viewRows = viewSources.map(function (s) {
+      const m = OR.sourceMeta(s.source);
+      return '<div class="lr-line"><span class="lr-lbl">Просмотры</span><span class="lr-main">' + I('eye') + '<b>' + OR.fmtViews(s.value) + '</b>' + OR.sourceIcon(s.source, 'views') + '<em>' + E(m.name) + '</em></span></div>';
+    }).join('');
 
     const fields = [
       { label: 'Тип', value: 'Ранобэ' },
@@ -1230,47 +1311,41 @@
     const infoRowsHtml = fields.map(function (f) {
       return '<div class="info-row"><span>' + E(f.label) + '</span><b>' + (f.html != null ? f.html : E(f.value)) + '</b></div>';
     }).join('');
-    const mobileInfoHtml = fields.map(function (f) {
-      return '<div class="mi-row' + (f.wide ? ' is-wide' : '') + '"><span>' + E(f.label) + '</span><b>' + (f.html != null ? f.html : E(f.value)) + '</b></div>';
-    }).join('');
-    const ctaLabel = hasProg ? 'Продолжить · глава ' + OR.num(pos + 1) + ' / ' + OR.num(total) : 'Начать читать 0 / ' + OR.num(total);
-    const ctaShort = hasProg ? 'Продолжить чтение' : 'Начать читать';
-    const ctaNum = hasProg ? OR.num(pos + 1) + ' / ' + OR.num(total) : '0 / ' + OR.num(total);
+    const ctaMain = hasProg ? 'Продолжить · глава ' + OR.num(pos + 1) : 'Начать читать';
+    const ctaNum = hasProg ? '/ ' + OR.num(total) : '0 / ' + OR.num(total);
 
-    return '<div class="book-page">' +
-      '<div class="book-hero">' +
-        '<div class="book-hero-bg" style="background-image:url(\'' + E(cover) + '\')" aria-hidden="true"></div>' +
-        '<div class="book-hero-shade" aria-hidden="true"></div>' +
-        '<div class="wrap book-hero-inner">' +
-          '<div class="book-cover-col">' +
+    return '<div class="book-page lib-book">' +
+      '<section class="lib-banner" aria-label="О тайтле">' +
+        '<div class="lib-banner-bg" style="background-image:url(\'' + E(cover) + '\')" aria-hidden="true"></div>' +
+        '<div class="lib-banner-shade" aria-hidden="true"></div>' +
+        '<div class="wrap lib-banner-in">' +
+          '<div class="lib-banner-cover">' +
             '<div class="book-cover"><img src="' + cover + '" alt="Обложка книги «' + E(book.title) + '»"></div>' +
           '</div>' +
-          '<div class="book-title-col">' +
+          '<div class="lib-banner-copy">' +
             '<nav class="book-crumbs" aria-label="Хлебные крошки"><a href="#/catalog">Каталог</a>' + I('chev-right') + (book.genres && book.genres[0] ? '<a href="#/catalog?genre=' + encodeURIComponent(book.genres[0]) + '">' + E(book.genres[0]) + '</a>' + I('chev-right') : '') + (book.year ? '<a href="#/catalog?year=' + encodeURIComponent(book.year) + '" title="Книги ' + book.year + ' года">' + book.year + ' год</a>' + I('chev-right') : '') + '<span aria-current="page">' + E(book.title) + '</span></nav>' +
-            '<h1>' + E(book.title) + '</h1>' +
-            (book.originalTitle ? '<p class="bb-orig">' + E(book.originalTitle) + '</p>' : '') +
-            '<p class="bb-author" title="' + E(book.author) + '">' + E(book.author) + '</p>' +
-            '<div class="bb-badges">' + heroBadges + '</div>' +
-            '<div class="bb-cta">' +
-              '<a class="cta-pill" href="' + ctx.startHref + '" data-cta="read">' + I('book') + '<span>' + E(ctaLabel) + '</span></a>' +
-              '<span class="bb-pct">' + (hasProg ? 'Прочитано ' + OR.pctStr(pct) + '%' : 'Прогресс 0%') + '</span>' +
+            '<div class="book-title-col">' +
+              '<h1>' + E(book.title) + '</h1>' +
+              (book.originalTitle ? '<p class="bb-orig">' + E(book.originalTitle) + '</p>' : '') +
             '</div>' +
           '</div>' +
+          '<div class="lib-banner-rate">' + rateRows + viewRows +
+            '<button class="lr-rate-btn" type="button" data-lib-rate-cta>' + I('star') + '<span>Оценить тайтл</span></button>' +
+          '</div>' +
         '</div>' +
-      '</div>' +
-      '<div class="wrap book-body-grid">' +
+      '</section>' +
+      '<div class="wrap lib-book-cols">' +
         '<aside class="book-side" aria-label="Сведения о книге">' +
-          '<a class="book-cta" href="' + ctx.startHref + '">' + I('book') + '<span class="book-cta-main">' + ctaShort + '</span><span class="book-cta-num">' + ctaNum + '</span></a>' +
+          '<a class="book-cta" href="' + ctx.startHref + '">' + I('book') + '<span class="book-cta-main">' + ctaMain + '</span><span class="book-cta-num">' + ctaNum + '</span></a>' +
           '<div class="book-cta-note">' + (hasProg ? 'Прочитано ' + OR.pctStr(pct) + '% · ' + OR.num(pos + 1) + ' из ' + OR.num(total) + ' глав' : 'Прогресс 0% · начните с первой главы') + '</div>' +
           '<div class="info-card">' + infoRowsHtml + '</div>' +
         '</aside>' +
         '<div class="book-main">' +
-          libraryPanelHtml(book, 'lib') +
           '<div class="tabs-card" id="bookTabs">' +
             '<div class="tabs-head" role="tablist" aria-label="Разделы книги" data-tabs>' +
               '<button class="tab-btn" type="button" role="tab" data-tab="about">О тайтле</button>' +
-              '<button class="tab-btn" type="button" role="tab" data-tab="chapters">Главы <span class="tab-count">' + OR.num(total) + '</span></button>' +
-              '<button class="tab-btn" type="button" role="tab" data-tab="comments">Комментарии <span class="tab-count" data-cm-badge hidden></span></button>' +
+              '<button class="tab-btn" type="button" role="tab" data-tab="chapters">Главы</button>' +
+              '<button class="tab-btn" type="button" role="tab" data-tab="comments">Комментарии</button>' +
             '</div>' +
             '<div class="tab-body" id="tabBody" role="tabpanel" data-tab-body></div>' +
           '</div>' +
@@ -1332,12 +1407,13 @@
           '<div class="about-desc-wrap' + (needClamp ? ' is-clamped' : '') + '" id="bookDescWrap">' +
             '<div class="about-desc">' + descParas(book) + '</div>' +
           '</div>' +
-          (needClamp ? '<button type="button" class="desc-toggle" data-act="desc-toggle" aria-expanded="false">Читать далее ' + I('chev-down') + '</button>' : '') +
+          (needClamp ? '<button type="button" class="desc-toggle" data-act="desc-toggle" aria-expanded="false">Подробнее…</button>' : '') +
           '<div class="about-genres">' + genreChipsHtml + '</div>' +
           '<div class="about-divider"></div>' +
-          '<div class="about-sec-head"><h3>Команды перевода</h3><span>' + (teams.length ? OR.num(teams.length) + ' ' + teamsWord(teams.length) : '') + '</span></div>' +
+          '<div class="about-sec-head"><h3>Переводчики</h3><span>' + (teams.length ? OR.num(teams.length) + ' ' + teamsWord(teams.length) : '') + '</span></div>' +
           '<div class="team-chips">' + teamChipsHtml + '</div>' +
           '<div class="about-note">' + I('info') + '<span>Данные каталога и обсуждений взяты из архива без изменений. Комментарии можно читать и добавлять свои — они хранятся только в этом браузере.</span></div>' +
+          libraryPanelHtml(book, 'lib') +
           '<div class="book-discussion" data-book-discussion="about">' + commentsBlockHtml('Обсуждение книги', 'book:' + book.id) + '</div>' +
         '</div>';
       }
@@ -1394,6 +1470,16 @@
     };
     bindBookTabs(app, book, state, null);
     bindLibraryPanel(app, book);
+    const rateCta = app.querySelector('[data-lib-rate-cta]');
+    if (rateCta) {
+      rateCta.addEventListener('click', function () {
+        const panel = app.querySelector('.user-panel--lib');
+        if (!panel) return;
+        try { panel.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { /* ignore */ }
+        const open = panel.querySelector('[data-lib="rate-open"]');
+        if (open) setTimeout(function () { open.click(); open.focus(); }, 220);
+      });
+    }
 
     /* prefetch comment count for the tab badge even when another tab is open */
     OR.loadBookComments(book.id).then(function (data) {

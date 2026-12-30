@@ -11,6 +11,7 @@
   let navToken = 0;
   let loadPromise = null;
   let settingsOpen = false;
+  let settingsClosing = false;
   let onboardOpen = false;
   let lastFocus = null;
 
@@ -73,9 +74,12 @@
     }
   }
   function setTheme(next, persist) {
-    OR.ui.theme = next === 'light' ? 'light' : 'dark';
+    const prev = theme();
+    const nx = next === 'light' ? 'light' : 'dark';
+    if (nx === prev) return;
+    OR.ui.theme = nx;
     if (persist) OR.saveUI(OR.ui);
-    applyUiDom();
+    OR.themePulse(function () { applyUiDom(); });
     updateThemeBtn();
     syncSiteSettings();
     if (OR.reader && OR.reader.onUiTheme) OR.reader.onUiTheme();
@@ -90,12 +94,13 @@
     if (OR.reader && OR.reader.syncSkinDefault) OR.reader.syncSkinDefault(next);
     applyUiDom();
     renderShell();
-    handleRoute({ keepScroll: true });
+    handleRoute({ keepScroll: true, noVT: true });
   }
   /* Apply + persist both fields at once (settings cards / onboarding). */
   function setUi(next) {
     next = { skin: next && next.skin === 'lib' ? 'lib' : 'hub', theme: next && next.theme === 'light' ? 'light' : 'dark' };
     const skinChanged = next.skin !== skin();
+    const themeChanged = next.theme !== theme();
     OR.ui = next;
     OR.saveUI(OR.ui);
     if (skinChanged) {
@@ -103,7 +108,12 @@
       if (OR.reader && OR.reader.syncSkinDefault) OR.reader.syncSkinDefault(next.skin);
       applyUiDom();
       renderShell();
-      handleRoute({ keepScroll: true });
+      /* keep the settings drawer in place across skin switches: re-render the route without a page transition */
+      handleRoute({ keepScroll: true, noVT: true });
+    } else if (themeChanged) {
+      OR.themePulse(function () { applyUiDom(); });
+      updateThemeBtn();
+      if (OR.reader && OR.reader.onUiTheme) OR.reader.onUiTheme();
     } else {
       applyUiDom();
       updateThemeBtn();
@@ -142,17 +152,17 @@
     return '<header class="site-header" id="siteHeader"><div class="wrap header-inner">' +
       '<a class="brand" href="#/" aria-label="OpenRanobe — на главную"><span class="brand-mark">' + OR.markSvg() + '</span><span class="brand-text">Open<span>Ranobe</span></span></a>' +
       '<nav class="main-nav" aria-label="Основная навигация">' +
-        '<a class="nav-link" id="navCatalog" href="#/catalog" data-nav="catalog">Каталог</a>' +
-        '<a class="nav-link" id="navTop" href="#/top" data-nav="top">Топ</a>' +
-        '<button class="nav-link" id="navSearch" type="button" data-act="header-search">Поиск</button>' +
-        '<button class="nav-link" id="navRandom" type="button" data-act="random">Случайная</button>' +
+        '<a class="nav-link" id="navCatalog" href="#/catalog" data-nav="catalog">' + I('grid') + '<span>Каталог</span></a>' +
+        '<a class="nav-link" id="navTop" href="#/top" data-nav="top">' + I('trend') + '<span>Топ</span></a>' +
+        '<button class="nav-link" id="navSearch" type="button" data-act="header-search">' + I('search') + '<span>Поиск</span></button>' +
+        '<button class="nav-link" id="navRandom" type="button" data-act="random">' + I('shuffle') + '<span>Случайная</span></button>' +
       '</nav>' +
       '<div class="header-right">' +
-        '<button class="icon-btn theme-toggle site-settings-btn" id="siteSettingsBtn" data-act="site-settings" type="button" aria-label="Настройки оформления" title="Настройки оформления">' + I('gear') + '</button>' +
         '<button class="icon-btn theme-toggle" id="siteThemeBtn" data-act="ui-theme" type="button" aria-label="Переключить на ' + (th === 'dark' ? 'светлое' : 'тёмное') + ' оформление" title="' + (th === 'dark' ? 'Светлое' : 'Тёмное') + ' оформление">' +
           '<svg class="ico ico-moon" aria-hidden="true" focusable="false"><use href="#i-moon"></use></svg>' +
           '<svg class="ico ico-sun" aria-hidden="true" focusable="false"><use href="#i-sun"></use></svg>' +
         '</button>' +
+        '<button class="icon-btn theme-toggle site-settings-btn" id="siteSettingsBtn" data-act="site-settings" type="button" aria-label="Настройки оформления" title="Настройки оформления">' + I('gear') + '</button>' +
       '</div>' +
     '</div></header>';
   }
@@ -174,7 +184,13 @@
     return '<footer class="site-footer" id="siteFooter"><div class="wrap footer-inner">' +
       '<div class="footer-brand"><b>OpenRanobe</b><span>библиотека ранобэ · демо-прототип</span></div>' +
       '<div class="footer-links"><a href="#/">Главная</a><a href="#/catalog">Каталог</a><a href="#/top">Топ</a><span>Только чтение</span></div>' +
-    '</div></footer>';
+    '</div></footer>' +
+    '<nav class="lib-mobile-nav" id="libMobileNav" aria-label="Мобильная навигация">' +
+      '<a class="lmn-item" href="#/catalog" data-nav="catalog">' + I('grid') + '<span>Каталог</span></a>' +
+      '<a class="lmn-item" href="#/top" data-nav="top">' + I('trend') + '<span>Топ</span></a>' +
+      '<button class="lmn-item" type="button" data-act="header-search">' + I('search') + '<span>Поиск</span></button>' +
+      '<button class="lmn-item" type="button" data-act="site-settings" aria-label="Меню и настройки">' + I('gear') + '<span>Меню</span></button>' +
+    '</nav>';
   }
   function renderShell() {
     const sk = skin();
@@ -245,6 +261,7 @@
     if (onboardOpen) return;
     lastFocus = document.activeElement;
     settingsOpen = true;
+    settingsClosing = false;
     let html;
     if (skin() === 'lib') {
       html = '<div class="overlay ov-site-settings" id="ovSiteSettings"><div class="overlay-backdrop" data-act="close-site-settings"></div>' +
@@ -266,20 +283,32 @@
     const dlg = siteOverlays.querySelector('[role="dialog"]');
     if (dlg) { try { dlg.focus({ preventScroll: true }); } catch (e) { /* noop */ } }
   }
-  function closeSiteSettings() {
+  function closeSiteSettings(immediate) {
     if (!settingsOpen) return;
     settingsOpen = false;
-    if (siteOverlays && !onboardOpen) siteOverlays.innerHTML = '';
-    if (!onboardOpen) document.documentElement.classList.remove('no-scroll');
+    const root = siteOverlays && siteOverlays.firstElementChild;
+    const fin = function () {
+      if (settingsOpen || onboardOpen) return;
+      if (siteOverlays) siteOverlays.innerHTML = '';
+      document.documentElement.classList.remove('no-scroll');
+    };
+    if (root && !immediate && !OR.reducedMotion()) {
+      settingsClosing = true;
+      OR.animateOut(root, function () { settingsClosing = false; fin(); }, 250);
+    } else fin();
     if (lastFocus && lastFocus.isConnected && lastFocus.focus) { try { lastFocus.focus({ preventScroll: true }); } catch (e) { /* noop */ } }
     lastFocus = null;
   }
-  function onboardingHtml() {
+  /* ---------- first-visit onboarding: selectable previews + one «Подтвердить» button ---------- */
+  let onboardSel = 'hub', onboardClosing = false;
+  function onboardingHtml(sel) {
     function card(kind, title, desc) {
-      return '<button type="button" class="onboard-card onboard-card-' + kind + '" data-onboard-skin="' + kind + '">' +
+      const on = kind === sel;
+      return '<button type="button" class="onboard-card onboard-card-' + kind + (on ? ' is-sel' : '') + '" data-onboard-skin="' + kind + '" role="radio" aria-checked="' + (on ? 'true' : 'false') + '" tabindex="' + (on ? '0' : '-1') + '">' +
         '<span class="onboard-prev">' + designPreview(kind) + '</span>' +
         '<span class="onboard-txt"><b>' + title + '</b><span>' + desc + '</span></span>' +
-        '<span class="onboard-check" aria-hidden="true">' + I('check') + '<em>Выбрать</em></span>' +
+        '<span class="onboard-check" aria-hidden="true">' + I('check') + '</span>' +
+        '<span class="sr-only onboard-sr">' + (on ? 'выбрано' : 'не выбрано') + '</span>' +
       '</button>';
     }
     return '<div class="onboard" id="onboard">' +
@@ -287,29 +316,76 @@
       '<div class="onboard-dialog" role="dialog" aria-modal="true" aria-labelledby="onboardTitle" aria-describedby="onboardSub" tabindex="-1">' +
         '<div class="onboard-head"><div class="onboard-eyebrow">OpenRanobe</div>' +
           '<h2 id="onboardTitle">Выберите оформление</h2>' +
-          '<p id="onboardSub">Позже можно поменять в настройках</p></div>' +
-        '<div class="onboard-cards">' +
+          '<p id="onboardSub">Нажмите на карточку, чтобы примерить оформление · позже можно поменять в настройках</p></div>' +
+        '<div class="onboard-cards" role="radiogroup" aria-label="Оформление">' +
           card('hub', 'Хаб', 'Тёмный, в духе RanobeHub: оранжевый акцент, плотные карточки') +
           card('lib', 'Либ', 'В духе RanobeLib: тёмно-синий, баннер-обложка, компактные списки') +
         '</div>' +
+        '<div class="onboard-foot">' +
+          '<button type="button" class="btn btn-primary btn-lg onboard-confirm" id="onboardConfirm" data-act="onboard-confirm"' + (sel ? '' : ' disabled') + '>' + I('check') + 'Подтвердить</button>' +
+          '<span class="onboard-foot-note">' + I('info') + '<span>Стрелки ← → переключают оформление, Enter подтверждает</span></span>' +
+        '</div>' +
       '</div></div>';
+  }
+  /* Live preview behind the modal: temporarily apply the selected skin (not persisted until «Подтвердить»). */
+  function previewOnboardingSkin(kind) {
+    kind = kind === 'lib' ? 'lib' : 'hub';
+    if (OR.ui.skin !== kind) {
+      OR.ui.skin = kind;
+      if (OR.reader && OR.reader.syncSkinDefault) OR.reader.syncSkinDefault(kind);
+      applyUiDom();
+      renderShell();
+      handleRoute({ keepScroll: true, noVT: true });
+    }
+  }
+  function selectOnboarding(kind, focusCard) {
+    if (onboardClosing) return;
+    kind = kind === 'lib' ? 'lib' : 'hub';
+    onboardSel = kind;
+    const dial = siteOverlays && siteOverlays.querySelector('.onboard-dialog');
+    if (!dial) return;
+    dial.querySelectorAll('.onboard-card').forEach(function (b) {
+      const on = b.getAttribute('data-onboard-skin') === kind;
+      b.classList.toggle('is-sel', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+      b.tabIndex = on ? 0 : -1;
+      const sr = b.querySelector('.onboard-sr');
+      if (sr) sr.textContent = on ? 'выбрано' : 'не выбрано';
+      if (on && focusCard) { try { b.focus({ preventScroll: true }); } catch (e) { /* noop */ } }
+    });
+    const btn = dial.querySelector('#onboardConfirm');
+    if (btn) btn.disabled = false;
+    previewOnboardingSkin(kind);
   }
   function openOnboarding() {
     if (onboardOpen || !siteOverlays) return;
-    onboardOpen = true;
-    siteOverlays.innerHTML = onboardingHtml();
-    document.documentElement.classList.add('no-scroll');
-    const first = siteOverlays.querySelector('.onboard-card');
+    onboardOpen = true; onboardClosing = false;
+    onboardSel = 'hub';
+    siteOverlays.innerHTML = onboardingHtml(onboardSel);
+    document.documentElement.classList.add('no-scroll', 'onboarding-live');
+    const first = siteOverlays.querySelector('.onboard-card.is-sel');
     if (first) { try { first.focus({ preventScroll: true }); } catch (e) { /* noop */ } }
   }
   function finishOnboarding(nextSkin) {
-    if (!onboardOpen) return;
-    const sk = nextSkin === 'lib' ? 'lib' : 'hub';
-    onboardOpen = false;
-    if (siteOverlays) siteOverlays.innerHTML = '';
-    document.documentElement.classList.remove('no-scroll');
-    setUi({ skin: sk, theme: 'dark' });
-    try { window.scrollTo(0, 0); } catch (e) { /* noop */ }
+    if (!onboardOpen || onboardClosing) return;
+    const sk = (nextSkin || onboardSel) === 'lib' ? 'lib' : 'hub';
+    onboardClosing = true;
+    const root = siteOverlays && siteOverlays.querySelector('.onboard');
+    const done = function () {
+      if (!onboardOpen) return;
+      onboardOpen = false; onboardClosing = false;
+      if (siteOverlays) siteOverlays.innerHTML = '';
+      document.documentElement.classList.remove('no-scroll', 'onboarding-live');
+      /* preview already applied the skin; setUi persists it (and re-renders if it was not previewed) */
+      setUi({ skin: sk, theme: 'dark' });
+      OR.toast('Оформление «' + (sk === 'lib' ? 'Либ' : 'Хаб') + '» выбрано');
+      try { window.scrollTo(0, 0); } catch (e) { /* noop */ }
+    };
+    if (root && !OR.reducedMotion()) {
+      const btns = siteOverlays.querySelectorAll('.onboard button');
+      btns.forEach(function (b) { b.disabled = true; });
+      OR.animateOut(root, done, 280);
+    } else done();
   }
   function trapFocus(e) {
     const root = onboardOpen ? siteOverlays.querySelector('.onboard-dialog') : (settingsOpen ? siteOverlays.querySelector('[role="dialog"]') : null);
@@ -320,6 +396,17 @@
     if (e.shiftKey && (document.activeElement === first || !root.contains(document.activeElement))) { e.preventDefault(); last.focus(); return true; }
     if (!e.shiftKey && (document.activeElement === last || !root.contains(document.activeElement))) { e.preventDefault(); first.focus(); return true; }
     return false;
+  }
+
+  /* ---------- chapter-title shared element (View Transitions) ---------- */
+  function markChapterLink(link) {
+    if (!link) return;
+    const m = /\/chapter\/(\d+)/.exec(link.getAttribute('href') || '');
+    if (!m) return;
+    const title = link.querySelector('.chapter-row-title, .toc-title, .toc-name, .r-pager-t, .pager-card b, .chapter-title, .toc-main');
+    if (!title) return;
+    title.style.viewTransitionName = 'chapter-title-' + m[1];
+    title.style.viewTransitionClass = 'chapter-title-transition';
   }
 
   /* ---------- header search (hub: live suggestions; lib: nav button) ---------- */
@@ -424,7 +511,7 @@
       });
     } else {
       const active = (route.name === 'catalog' || route.name === 'top') ? route.name : '';
-      document.querySelectorAll('.main-nav [data-nav]').forEach(function (a) {
+      document.querySelectorAll('.main-nav [data-nav], .lib-mobile-nav [data-nav]').forEach(function (a) {
         a.classList.toggle('is-active', a.getAttribute('data-nav') === active);
       });
     }
@@ -439,12 +526,20 @@
       '<div class="nf-actions"><button class="btn btn-primary btn-lg" type="button" data-act="retry">' + I('reset') + 'Повторить загрузку</button></div></div></section>';
   }
 
+  /* Route entry: cross-fade pages through the View Transitions API when available (falls back to a direct render). */
   async function handleRoute(opts) {
+    opts = opts || {};
+    if (!opts.initial && !opts.noVT && OR.supportsVT()) {
+      return OR.withViewTransition(function () { return renderRoute(opts); });
+    }
+    return renderRoute(opts);
+  }
+  async function renderRoute(opts) {
     const token = ++navToken;
     const route = OR.parseRoute();
     const keep = !!(opts && opts.keepScroll);
     const keepY = keep ? window.scrollY : 0;
-    if (settingsOpen) closeSiteSettings();
+    if (settingsOpen) closeSiteSettings(true);
     if (OR.reader) OR.reader.closeAll(true);
     document.documentElement.classList.remove('no-scroll');
     document.documentElement.dataset.view = (route.name === 'reader' || route.name === 'home' || route.name === 'catalog' || route.name === 'book' || route.name === 'top') ? route.name : 'other';
@@ -482,7 +577,17 @@
   /* ---------- global events ---------- */
   document.addEventListener('click', function (e) {
     const ob = e.target.closest('[data-onboard-skin]');
-    if (ob && onboardOpen) { finishOnboarding(ob.getAttribute('data-onboard-skin')); return; }
+    if (ob && onboardOpen) { selectOnboarding(ob.getAttribute('data-onboard-skin')); return; }
+    if (onboardOpen) {
+      const oc = e.target.closest('[data-act="onboard-confirm"]');
+      if (oc) { finishOnboarding(); return; }
+      return; /* modal: nothing behind it reacts while onboarding is open */
+    }
+    /* shared-element morph for chapter links (named only when the link is actually followed) */
+    if (!e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+      const chLink = e.target.closest('a[href*="/chapter/"]');
+      if (chLink) markChapterLink(chLink);
+    }
     const uiSkin = e.target.closest('[data-ui-skin]');
     if (uiSkin && settingsOpen) {
       const next = uiSkin.getAttribute('data-ui-skin');
@@ -526,7 +631,7 @@
       if (wrap) {
         const clamped = wrap.classList.toggle('is-clamped');
         t.setAttribute('aria-expanded', clamped ? 'false' : 'true');
-        t.innerHTML = clamped ? 'Читать далее ' + I('chev-down') : 'Свернуть ' + I('chev-up');
+        t.innerHTML = clamped ? 'Подробнее…' : 'Свернуть';
       }
       return;
     }
@@ -537,7 +642,23 @@
   });
 
   document.addEventListener('keydown', function (e) {
-    if (onboardOpen) { trapFocus(e); return; }
+    if (onboardOpen) {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        selectOnboarding(onboardSel === 'hub' ? 'lib' : 'hub', true);
+        return;
+      }
+      if (e.key === 'Enter') {
+        const ae = document.activeElement;
+        if (ae && ae.id === 'onboardConfirm') return; /* native click confirms */
+        e.preventDefault();
+        finishOnboarding();
+        return;
+      }
+      if (e.key === 'Tab') { trapFocus(e); return; }
+      if (e.key === 'Escape') { e.preventDefault(); return; }
+      return;
+    }
     if (settingsOpen) {
       if (e.key === 'Escape') { e.preventDefault(); closeSiteSettings(); return; }
       if (trapFocus(e)) return;
@@ -559,7 +680,7 @@
     if (OR.reader) OR.reader.initGlobals();
     if (!location.hash) history.replaceState(null, '', '#/');
     window.addEventListener('hashchange', function () { handleRoute(); });
-    handleRoute();
+    handleRoute({ initial: true });
     if (!OR.uiStored()) openOnboarding();
   }
 

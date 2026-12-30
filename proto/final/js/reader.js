@@ -13,11 +13,11 @@
 
   const PALETTES = {
     hub: {
-      /* Native (pre-Dark-Reader) reader palette: only the reader keeps these cool tokens; the rest of Hub stays warm. */
-      dark: { bg: '#151719', text: '#f2f3f5', head: '#ffffff', muted: '#a7adb6', faint: '#7e8792', line: '#2d323a', surface: '#181b20', surface2: '#20242a', accent: '#ff714c', accentSoft: 'rgba(255,113,76,.15)', star: '#f6c05c', shadow: '0 18px 48px rgba(0,0,0,.46)', badge: 'rgba(16,18,22,.72)' },
-      light: { bg: '#FFFFFF', text: '#20242C', head: '#11141A', muted: '#626B78', faint: '#8A93A0', line: '#E3E6EB', surface: '#F4F5F7', surface2: '#ECEEF2', accent: '#D4491F', accentSoft: 'rgba(217,73,31,.10)', star: '#C48412', shadow: '0 18px 44px rgba(20,28,45,.16)', badge: 'rgba(11,13,16,.62)' },
-      sepia: { bg: '#F3E7D3', text: '#3A2D1E', head: '#2A2015', muted: '#796852', faint: '#95846C', line: '#D9C8AB', surface: '#EBDDC5', surface2: '#E4D4B8', accent: '#B4491F', accentSoft: 'rgba(180,73,31,.11)', star: '#B07A12', shadow: '0 18px 44px rgba(74,52,24,.2)', badge: 'rgba(46,34,20,.6)' },
-      black: { bg: '#000000', text: '#C9CCD1', head: '#ECEEF1', muted: '#8D949E', faint: '#666D77', line: '#1F2227', surface: '#0E0F12', surface2: '#16181C', accent: '#FF805C', accentSoft: 'rgba(255,113,76,.14)', star: '#E2AE4E', shadow: '0 18px 48px rgba(0,0,0,.7)', badge: 'rgba(0,0,0,.7)' }
+      /* Live RanobeHub reader palettes (measured on ranobehub.org, batch 4): night #151719/#d9d8d2, light #fbfaf7/#24211f, sepia #efe5cf/#433927, contrast #000/#fff */
+      dark: { bg: '#151719', text: '#D9D8D2', head: '#D9D8D2', strong: '#EAE9E4', muted: '#8A8A88', faint: '#6B6B69', line: '#2E2F30', surface: '#1B1D1F', surface2: '#232526', accent: '#FF714C', accentSoft: 'rgba(255,113,76,.15)', star: '#F6C05C', shadow: '0 18px 54px rgba(0,0,0,.5)', badge: 'rgba(28,30,32,.86)' },
+      light: { bg: '#FBFAF7', text: '#24211F', head: '#24211F', strong: '#1B1917', muted: '#8B8986', faint: '#A3A19E', line: '#E1E0DD', surface: '#F5F3F1', surface2: '#ECEBE8', accent: '#D4491F', accentSoft: 'rgba(217,73,31,.10)', star: '#C48412', shadow: '0 18px 44px rgba(20,28,45,.14)', badge: 'rgba(36,33,31,.08)' },
+      sepia: { bg: '#EFE5CF', text: '#433927', head: '#433927', strong: '#322B1D', muted: '#9A907D', faint: '#B0A692', line: '#DAD0BB', surface: '#EAE0CA', surface2: '#E3D9C3', accent: '#B4491F', accentSoft: 'rgba(180,73,31,.11)', star: '#B07A12', shadow: '0 18px 44px rgba(74,52,24,.18)', badge: 'rgba(67,57,39,.1)' },
+      black: { bg: '#000000', text: '#FFFFFF', head: '#FFFFFF', strong: '#FFFFFF', muted: '#999999', faint: '#6E6E6E', line: '#1F1F1F', surface: '#0A0A0A', surface2: '#141414', accent: '#FF805C', accentSoft: 'rgba(255,113,76,.14)', star: '#E2AE4E', shadow: '0 18px 48px rgba(0,0,0,.7)', badge: 'rgba(255,255,255,.12)' }
     },
     lib: {
       dark: { bg: '#141414', text: '#DDDDDD', head: '#FFFFFF', muted: '#8F8F94', faint: '#747479', line: '#2B2E33', surface: '#1B1B1D', surface2: '#232326', accent: '#42A5F5', accentSoft: 'rgba(66,165,245,.14)', star: '#F6C05C', shadow: '0 18px 48px rgba(0,0,0,.45)', badge: 'rgba(0,0,0,.72)' },
@@ -71,7 +71,7 @@
     const p = s.theme === 'custom' ? customPalette(s.customBg, s.customText, sk) : ((PALETTES[sk] && PALETTES[sk][s.theme]) || PALETTES[sk].dark);
     const font = OR.settings.fontById(s.font);
     return {
-      '--r-bg': p.bg, '--r-text': p.text, '--r-head': p.head, '--r-strong': p.head,
+      '--r-bg': p.bg, '--r-text': p.text, '--r-head': p.head, '--r-strong': p.strong || p.head,
       '--r-muted': p.muted, '--r-faint': p.faint, '--r-line': p.line, '--r-border': p.line,
       '--r-surface': p.surface, '--r-surface-2': p.surface2, '--r-accent': p.accent,
       '--r-accent-soft': p.accentSoft, '--r-star': p.star, '--r-shadow': p.shadow, '--r-badge': p.badge,
@@ -112,20 +112,37 @@
 
   /* ============================================================ overlays */
 
+  let closingOverlay = false;
   function setOverlay(html, mode) {
     if (!overlays) overlays = document.getElementById('overlays');
-    if (overlayMode) closeOverlay();
+    if (overlayMode || closingOverlay) closeOverlay(true);
     overlays.innerHTML = html;
     overlayMode = mode;
+    closingOverlay = false;
     document.documentElement.classList.add('no-scroll');
     const dlg = overlays.querySelector('[role="dialog"]');
     if (dlg) { try { dlg.focus({ preventScroll: true }); } catch (e) { /* noop */ } }
   }
-  function closeOverlay() {
+  /* immediate=true: clear right away (route change / replacing); otherwise play the exit animation first. */
+  function closeOverlay(immediate) {
     if (!overlays) return;
-    overlays.innerHTML = '';
+    const root = overlays.firstElementChild;
+    if (!root || !overlayMode) {
+      if (immediate) { overlays.innerHTML = ''; overlayMode = null; closingOverlay = false; document.documentElement.classList.remove('no-scroll'); }
+      return;
+    }
     overlayMode = null;
-    document.documentElement.classList.remove('no-scroll');
+    if (immediate || OR.reducedMotion()) {
+      overlays.innerHTML = ''; closingOverlay = false;
+      document.documentElement.classList.remove('no-scroll');
+      return;
+    }
+    closingOverlay = true;
+    OR.animateOut(root, function () {
+      overlays.innerHTML = '';
+      closingOverlay = false;
+      document.documentElement.classList.remove('no-scroll');
+    }, 250);
   }
   function closeHubDrawer() { closeOverlay(); }
 
@@ -281,7 +298,7 @@
           '<button type="button" class="s-seg-btn' + (settings.align === 'justify' ? ' is-on' : '') + '" data-set-align="justify" aria-pressed="' + (settings.align === 'justify') + '">По ширине</button>' +
         '</div>' +
       '</div>' +
-      rangeField('letterSpacing', 'Межбуквенный интервал', 0, 0.05, 0.005) +
+      rangeField('letterSpacing', 'Межбуквенный интервал', -0.02, 0.05, 0.001) +
       '<div class="s-field">' +
         '<div class="s-line"><span class="s-label">Насыщенность шрифта</span><span class="s-preset-note">вес</span></div>' +
         '<div class="s-seg s-seg-3" role="group" aria-label="Насыщенность шрифта">' +
@@ -631,9 +648,37 @@
     };
   }
 
+  /* Mobile Lib bottom panel: live scroll progress ("N% главы") inside .rb-scrub. */
+  let mobileProgCleanup = null;
+  function setupMobileProgress(root) {
+    if (mobileProgCleanup) { mobileProgCleanup(); mobileProgCleanup = null; }
+    const bar = root && root.querySelector('.reader-bottom');
+    if (!bar) return;
+    const fill = bar.querySelector('[data-rb-fill]');
+    const thumb = bar.querySelector('[data-rb-thumb]');
+    const pct = bar.querySelector('[data-rb-pct]');
+    let ticking = false;
+    function update() {
+      ticking = false;
+      const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const v = max > 0 ? Math.min(100, Math.max(0, (window.scrollY || 0) / max * 100)) : 100;
+      if (fill) fill.style.width = v.toFixed(1) + '%';
+      if (thumb) thumb.style.left = v.toFixed(1) + '%';
+      if (pct) pct.textContent = Math.round(v) + '% главы';
+    }
+    function onScroll() { if (ticking) return; ticking = true; window.requestAnimationFrame(update); }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    update();
+    mobileProgCleanup = function () {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }
+
   function libSubTitle() {
     if (!cur) return '';
-    const base = 'Том ' + cur.item.vol.number + ' · Глава ' + OR.chapNum(cur.ch);
+    const base = 'Том ' + cur.item.vol.number + ' Глава ' + OR.chapNum(cur.ch);
     const clean = OR.cleanChapterTitle(cur.ch);
     if (clean && !/^Глава\s+\d/i.test(clean)) return base + ' · ' + clean;
     return base;
@@ -664,11 +709,11 @@
     const cover = OR.coverUrl(book);
     const cc = ctx.cmCount, ccLabel = OR.num(cc) + NB + OR.plural(cc, ['комментарий', 'комментария', 'комментариев']);
     const prevTop = ctx.prevItem
-      ? '<a class="r-iconbtn" data-nav-prev href="#/book/' + bookId + '/chapter/' + ctx.prevItem.ch.id + '" title="Предыдущая глава" aria-label="Предыдущая глава">' + I('chev-left') + '</a>'
-      : '<button class="r-iconbtn" type="button" disabled title="Это первая глава" aria-label="Это первая глава">' + I('chev-left') + '</button>';
+      ? '<a class="rt-nav-btn" data-nav-prev href="#/book/' + bookId + '/chapter/' + ctx.prevItem.ch.id + '" title="Предыдущая глава" aria-label="Предыдущая глава">' + I('chev-left') + '</a>'
+      : '<button class="rt-nav-btn" type="button" disabled title="Это первая глава" aria-label="Это первая глава">' + I('chev-left') + '</button>';
     const nextTop = ctx.nextItem
-      ? '<a class="r-iconbtn" data-nav-next href="#/book/' + bookId + '/chapter/' + ctx.nextItem.ch.id + '" title="Следующая глава" aria-label="Следующая глава">' + I('chev-right') + '</a>'
-      : '<button class="r-iconbtn" type="button" disabled title="Это последняя глава" aria-label="Это последняя глава">' + I('chev-right') + '</button>';
+      ? '<a class="rt-nav-btn" data-nav-next href="#/book/' + bookId + '/chapter/' + ctx.nextItem.ch.id + '" title="Следующая глава" aria-label="Следующая глава">' + I('chev-right') + '</a>'
+      : '<button class="rt-nav-btn" type="button" disabled title="Это последняя глава" aria-label="Это последняя глава">' + I('chev-right') + '</button>';
 
     let contentHtml;
     if (!ctx.available) contentHtml = missingHubHtml(book, OR.chunkLimit(bookId));
@@ -693,42 +738,33 @@
     const commentsHtml = ctx.available
       ? '<section class="r-comments cm" id="r-comments" data-cm-block>' + chapterCommentsBlockHtml(ctx.hasCmFile, 'chapter:' + ch.id) + '</section>'
       : '';
-    const metaComments = ctx.available
-      ? '<a class="r-metalink" href="#r-comments" data-act="comments">' + I('msg') + (cc > 0 ? ccLabel : 'Обсуждение главы') + '</a>'
-      : '<span class="r-metalink is-off">' + I('msg') + 'Текст главы недоступен</span>';
+    const pct = Math.round((pos + 1) / total * 100);
+    const pctTitle = 'Прочитано ' + Math.max(1, pct) + '% · глава ' + OR.num(pos + 1) + ' из ' + OR.num(total);
 
+    /* RanobeHub reader chrome (measured live): floating pill (top 7px, 1020px, radius 15), cover-as-back, identity,
+       chapter nav + tools, viewport progress bar. */
     return '<div class="reader hub-reader" data-rtheme="dark" data-rfont="opensans" data-ralign="left" data-rindent="off" data-dropcap="off">' +
-      '<header class="r-top" data-rtop>' +
-        '<div class="r-progress" role="progressbar" aria-label="Прогресс по книге" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round((pos + 1) / total * 100) + '" title="Прочитано ' + Math.max(1, Math.round((pos + 1) / total * 100)) + '% · глава ' + OR.num(pos + 1) + ' из ' + OR.num(total) + '"><i style="width:' + ctx.progW.toFixed(2) + '%"></i></div>' +
-        '<div class="r-float">' +
-          '<a class="r-iconbtn r-back" href="#/book/' + bookId + '" title="К книге" aria-label="К книге">' + I('arrow-left') + '</a>' +
-          '<div class="r-book">' +
-            '<a class="r-book-cover" href="#/book/' + bookId + '" tabindex="-1" aria-hidden="true"><img src="' + cover + '" alt=""></a>' +
-            '<div class="r-book-txt">' +
-              '<a class="r-book-title" href="#/book/' + bookId + '">' + E(book.title) + '</a>' +
-              '<div class="r-book-sub">Том ' + E(item.vol.number) + ' · Глава ' + E(OR.chapNum(ch)) + (cc > 0 ? ' · ' + ccLabel : '') + '</div>' +
-            '</div>' +
+      '<div class="reader-progress is-viewport" role="progressbar" aria-label="Прогресс по книге" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" title="' + pctTitle + '"><i style="width:' + ctx.progW.toFixed(2) + '%"></i></div>' +
+      '<header class="reader-top" data-rtop>' +
+        '<div class="reader-top-primary">' +
+          '<a class="rt-cover" href="#/book/' + bookId + '" title="К книге" aria-label="К книге"><img src="' + cover + '" alt=""><span class="rt-cover-ic" aria-hidden="true">' + I('menu') + '</span></a>' +
+          '<div class="reader-identity">' +
+            '<a class="rt-id-title" href="#/book/' + bookId + '" data-id-book="' + bookId + '">' + E(book.title) + '</a>' +
+            '<div class="rt-id-meta"><span>Том ' + E(item.vol.number) + ' · Глава ' + E(OR.chapNum(ch)) + '</span>' + (cc > 0 ? '<span class="rt-id-dot" aria-hidden="true">·</span><span class="rt-id-cm">' + ccLabel + '</span>' : '') + '</div>' +
           '</div>' +
-          '<div class="r-actions">' +
-            prevTop + nextTop +
-            '<button class="r-iconbtn" type="button" data-act="toc" title="Оглавление" aria-label="Оглавление">' + I('list') + '</button>' +
-            '<button class="r-iconbtn r-cm-btn" type="button" data-act="comments" title="Комментарии к главе" aria-label="Комментарии к главе">' + I('msg') + (cc > 0 ? '<b class="r-badge">' + OR.num(cc) + '</b>' : '') + '</button>' +
-            '<button class="r-iconbtn" type="button" data-act="settings" title="Настройки чтения" aria-label="Настройки чтения">' + I('settings') + '</button>' +
-          '</div>' +
+        '</div>' +
+        '<div class="reader-top-actions">' +
+          '<nav class="rt-chapter-nav" aria-label="Соседние главы">' + prevTop + nextTop + '</nav>' +
+          '<span class="rt-sep" aria-hidden="true"></span>' +
+          '<button class="rt-tool" type="button" data-act="toc" title="Оглавление" aria-label="Оглавление">' + I('list') + '</button>' +
+          '<button class="rt-tool rt-cm-btn" type="button" data-act="comments" title="Комментарии к главе" aria-label="Комментарии к главе">' + I('msg') + (cc > 0 ? '<b class="rt-badge">' + OR.num(cc) + '</b>' : '') + '</button>' +
+          '<button class="rt-tool" type="button" data-act="settings" title="Настройки чтения" aria-label="Настройки чтения">' + I('settings') + '</button>' +
         '</div>' +
       '</header>' +
       '<main class="r-main">' +
         '<div class="r-head">' +
-          '<a class="r-head-cover" href="#/book/' + bookId + '" title="К книге"><img src="' + cover + '" alt="Обложка книги «' + E(book.title) + '»"></a>' +
-          '<div class="r-vol">Том ' + E(item.vol.number) + ' · Глава ' + E(OR.chapNum(ch)) + '</div>' +
-          '<h1 class="r-title">' + E(ch.title) + '</h1>' +
-          '<div class="r-meta">' +
-            '<span>' + I('clock') + (ctx.symbols > 0 ? OR.num(ctx.symbols) + NB + 'знаков' : 'Без текста') + '</span>' +
-            '<i class="dot"></i>' +
-            '<span>' + I('book') + OR.num(total) + NB + chaptersWord(total) + ' в книге</span>' +
-            '<i class="dot"></i>' +
-            metaComments +
-          '</div>' +
+          '<div class="rt-context">Том ' + E(item.vol.number) + '</div>' +
+          '<h1 class="r-title chapter-title-transition" id="chapterTitle" style="view-transition-name:chapter-title-' + ch.id + ';view-transition-class:chapter-title-transition">' + E(ch.title) + '</h1>' +
         '</div>' +
         contentHtml +
         '<nav class="r-pager" aria-label="Соседние главы">' + pagerCard(ctx.prevItem, 'prev') + pagerCard(ctx.nextItem, 'next') + '</nav>' +
@@ -750,6 +786,7 @@
     const pctText = OR.pctStr((pos + 1) / total * 100);
     const prev = ctx.prevItem, next = ctx.nextItem;
     const cc = ctx.cmCount, badge = cc > 0 ? '<span class="rt-badge">' + OR.num(cc) + '</span>' : '';
+    const volCh = 'Том ' + E(item.vol.number) + ' Глава ' + E(OR.chapNum(ch));
 
     function pagerCard(entry, dir) {
       const isPrev = dir === 'prev';
@@ -773,6 +810,13 @@
       ? '<section class="reader-comments r-comments cm" id="r-comments" data-cm-block>' + chapterCommentsBlockHtml(ctx.hasCmFile, 'chapter:' + ch.id) + '</section>'
       : '';
 
+    const prevArrow = prev
+      ? '<a class="rt-icon" data-nav-prev href="#/book/' + bookId + '/chapter/' + prev.ch.id + '" aria-label="Предыдущая глава" title="Предыдущая глава">' + I('chev-left') + '</a>'
+      : '<span class="rt-icon is-disabled" aria-hidden="true" title="Это первая глава">' + I('chev-left') + '</span>';
+    const nextArrow = next
+      ? '<a class="rt-icon" data-nav-next href="#/book/' + bookId + '/chapter/' + next.ch.id + '" aria-label="Следующая глава" title="Следующая глава">' + I('chev-right') + '</a>'
+      : '<span class="rt-icon is-disabled" aria-hidden="true" title="Это последняя глава">' + I('chev-right') + '</span>';
+
     return '<div class="reader lib-reader" data-rtheme="dark" data-rfont="system" data-ralign="left" data-rindent="on" data-dropcap="off">' +
       '<header class="reader-bar" data-rtop>' +
         '<div class="rt-inner">' +
@@ -781,11 +825,12 @@
             '<div class="rt-book"><b>' + E(book.title) + '</b><span>' + E(libSubTitle()) + '</span></div>' +
           '</div>' +
           '<div class="rt-center">' +
-            (prev ? '<a class="rt-icon" data-nav-prev href="#/book/' + bookId + '/chapter/' + prev.ch.id + '" aria-label="Предыдущая глава" title="Предыдущая глава">' + I('chev-left') + '</a>' : '<span class="rt-icon is-disabled" aria-hidden="true" title="Это первая глава">' + I('chev-left') + '</span>') +
-            '<button class="rt-toc-btn" type="button" data-act="toc">' + I('list') + '<span>Оглавление</span></button>' +
-            (next ? '<a class="rt-icon" data-nav-next href="#/book/' + bookId + '/chapter/' + next.ch.id + '" aria-label="Следующая глава" title="Следующая глава">' + I('chev-right') + '</a>' : '<span class="rt-icon is-disabled" aria-hidden="true" title="Это последняя глава">' + I('chev-right') + '</span>') +
+            prevArrow +
+            '<button class="rt-toc-btn" type="button" data-act="toc"><span class="rt-toc-lbl">Оглавление</span><span class="rt-toc-cur">' + volCh + '</span></button>' +
+            nextArrow +
           '</div>' +
           '<div class="rt-right">' +
+            '<button class="rt-icon rt-soon" type="button" aria-disabled="true" aria-label="Закладки появятся позже" title="Закладки появятся позже">' + I('bookmark') + '</button>' +
             '<button class="rt-icon rt-comments-btn" type="button" data-act="comments" aria-label="Комментарии к главе" title="Комментарии к главе">' + I('comment') + badge + '</button>' +
             '<button class="rt-icon" type="button" data-act="settings" aria-label="Настройки читалки" title="Настройки читалки">' + I('gear') + '</button>' +
           '</div>' +
@@ -794,19 +839,26 @@
       '</header>' +
       '<main class="reader-main">' +
         '<header class="chapter-head">' +
-          '<div class="chapter-meta"><span>Том ' + E(item.vol.number) + ' · Глава ' + E(OR.chapNum(ch)) + '</span><span class="sep">·</span><span>' + OR.num(pos + 1) + ' из ' + OR.num(total) + '</span><span class="sep">·</span><span>Прогресс ' + pctText + '%</span></div>' +
+          '<div class="chapter-meta"><span>Том ' + E(item.vol.number) + ' · Глава ' + E(OR.chapNum(ch)) + '</span><span class="sep">·</span><span>' + OR.num(pos + 1) + ' из ' + OR.num(total) + '</span><span class="sep">·</span><span>' + pctText + '%</span></div>' +
           '<h1 class="chapter-title">' + E(OR.cleanChapterTitle(ch)) + '</h1>' +
-          '<div class="chapter-sub"><span>' + E(book.title) + '</span></div>' +
-          '<div class="chapter-rule"></div>' +
         '</header>' +
         contentHtml +
         '<nav class="reader-pager" aria-label="Переход между главами">' + pagerCard(prev, 'prev') + pagerCard(next, 'next') + '</nav>' +
         commentsHtml +
       '</main>' +
       '<nav class="reader-bottom" aria-label="Навигация по главе">' +
-        (prev ? '<a class="rb-btn" data-nav-prev href="#/book/' + bookId + '/chapter/' + prev.ch.id + '" aria-label="Предыдущая глава">' + I('chev-left') + '<span>Пред.</span></a>' : '<span class="rb-btn is-disabled" aria-hidden="true">' + I('chev-left') + '<span>Пред.</span></span>') +
-        '<button class="rb-btn rb-toc" type="button" data-act="toc">' + I('list') + '<span>Оглавление</span></button>' +
-        (next ? '<a class="rb-btn" data-nav-next href="#/book/' + bookId + '/chapter/' + next.ch.id + '" aria-label="Следующая глава">' + I('chev-right') + '<span>След.</span></a>' : '<span class="rb-btn is-disabled" aria-hidden="true">' + I('chev-right') + '<span>След.</span></span>') +
+        '<div class="rb-scrub">' +
+          (prev ? '<a class="rb-arrow" data-nav-prev href="#/book/' + bookId + '/chapter/' + prev.ch.id + '" aria-label="Предыдущая глава">' + I('chev-left') + '</a>' : '<span class="rb-arrow is-disabled" aria-hidden="true">' + I('chev-left') + '</span>') +
+          '<div class="rb-progress"><div class="rb-progress-cap"><span>Глава ' + E(OR.chapNum(ch)) + '</span><span data-rb-pct>0% главы</span></div>' +
+            '<div class="rb-track" aria-hidden="true"><i data-rb-fill style="width:0%"></i><b data-rb-thumb style="left:0%"></b></div></div>' +
+          (next ? '<a class="rb-arrow" data-nav-next href="#/book/' + bookId + '/chapter/' + next.ch.id + '" aria-label="Следующая глава">' + I('chev-right') + '</a>' : '<span class="rb-arrow is-disabled" aria-hidden="true">' + I('chev-right') + '</span>') +
+        '</div>' +
+        '<div class="rb-tabs">' +
+          '<button class="rb-btn" type="button" data-act="toc">' + I('list') + '<span>Оглавление</span></button>' +
+          '<button class="rb-btn" type="button" data-act="comments">' + I('comment') + '<span>Комментарии</span></button>' +
+          '<button class="rb-btn rb-soon" type="button" aria-disabled="true" title="Закладки появятся позже">' + I('bookmark') + '<span>Закладка</span></button>' +
+          '<button class="rb-btn" type="button" data-act="settings">' + I('gear') + '<span>Настройки</span></button>' +
+        '</div>' +
       '</nav>' +
     '</div>';
   }
@@ -815,7 +867,7 @@
 
   Reader.render = async function (app, route, isCurrent) {
     overlays = document.getElementById('overlays');
-    closeOverlay();
+    closeOverlay(true);
     document.documentElement.setAttribute('data-view', 'reader');
     const book = OR.getBook(route.bookId);
     if (!book) {
@@ -871,6 +923,8 @@
     readerEl = app.querySelector('.reader');
     applySettingsToDom(settings);
     setupAutoHide(readerEl);
+    if (sk === 'lib') setupMobileProgress(readerEl);
+    else if (mobileProgCleanup) { mobileProgCleanup(); mobileProgCleanup = null; }
 
     /* inline chapter comments */
     if (available && cur.hasCmFile !== undefined) {
@@ -943,9 +997,10 @@
   };
 
   Reader.closeAll = function (resetRoot) {
-    closeOverlay();
+    closeOverlay(!!resetRoot);
     if (resetRoot) {
       if (autoHideCleanup) { autoHideCleanup(); autoHideCleanup = null; }
+      if (mobileProgCleanup) { mobileProgCleanup(); mobileProgCleanup = null; }
       readerEl = null; cur = null;
       document.documentElement.classList.remove('no-scroll');
     }
