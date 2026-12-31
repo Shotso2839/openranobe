@@ -1576,7 +1576,7 @@ html[data-theme="light"] .book-volume-list{background:color-mix(in srgb,var(--su
 .book-volume-head{display:grid;gap:2px;min-width:0;text-align:left}
 .book-volume-title-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .book-volume-title-line strong{font-size:.875rem;font-weight:700;line-height:1.5;color:var(--text);white-space:nowrap}
-.book-volume-sub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:.75rem;font-weight:900;line-height:1.35;letter-spacing:.025em;text-transform:uppercase;color:var(--accent);overflow-wrap:anywhere}
+.book-volume-sub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;font-weight:700;line-height:1.35;letter-spacing:normal;text-transform:none;color:var(--accent);overflow-wrap:anywhere}
 .book-volume-chapter-count{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:64px;height:26px;padding:0 10px;border-radius:999px;background:var(--surface-2);color:var(--text-soft);font-size:12px;font-weight:600;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
 .book-volume-chev{flex:none;font-size:16px;color:var(--muted);transition:transform .24s cubic-bezier(.2,.8,.2,1),color .24s ease}
 .book-volume-trigger[aria-expanded="true"] .book-volume-chev{transform:rotate(180deg);color:var(--accent)}
@@ -1741,7 +1741,7 @@ html[data-skin="hub"] .book-volume-list{background:var(--surface);border:1px sol
 .book-volume-status{display:inline-flex;align-items:center;min-height:21px;padding:0 8px;border:1px solid rgba(255,113,76,.22);border-radius:999px;background:var(--accent-soft);color:var(--accent-ink);font-size:11.5px;font-style:normal;font-weight:750;line-height:1;white-space:nowrap}
 .book-volume-status.is-done{color:#79d2a7;background:rgba(34,150,96,.12);border-color:rgba(34,150,96,.16)}
 .book-volume-status.is-paused{color:var(--muted);background:var(--surface-2);border-color:var(--border)}
-.book-volume-sub{font-size:12px;font-weight:900;line-height:1.4;letter-spacing:.03em;text-transform:uppercase;color:var(--accent)}
+.book-volume-sub{font-size:12px;font-weight:700;line-height:1.35;letter-spacing:normal;text-transform:none;color:var(--accent)}
 .book-volume-chapter-count{min-width:70px;height:26px;padding:0 10px;background:var(--surface-2);color:var(--text-soft);border:1px solid var(--border)}
 .book-chapter-viewport{padding:6px 10px 10px 12px}
 .book-chapter-grid{gap:2px}
