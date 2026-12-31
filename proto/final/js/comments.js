@@ -140,7 +140,7 @@
     this.key = (opts && opts.composerKey) || root.getAttribute('data-cm-key') || '';
     this.items = []; this.total = 0; this.threads = [];
     this.sort = 'new'; this.shown = this.pageSize; this.mode = 'loading';
-    this.open = new Set(); this.spoilers = new Set(); this.expanded = new Set(); this.preview = {};
+    this.open = new Set(); this.spoilers = new Set(); this.expanded = new Set(); this.collapsed = new Set(); this.preview = {};
     this.wholeSpoiler = false;
     this._delTimer = null;
     const self = this;
@@ -230,13 +230,14 @@
     }
     const cls = 'c-item' + (depth > 0 ? ' is-reply' : '') + (deleted ? ' is-deleted' : '') + (isLocal ? ' is-local' : '');
     const style = depth > 0 ? ' style="--d:' + depth + '"' : '';
+    const replyTo = (opts && opts.replyTo && depth > 0) ? '<span class="c-reply-ctx" title="Ответ для ' + OR.esc(opts.replyTo) + '">' + OR.icon('reply') + '<span>' + OR.esc(opts.replyTo) + '</span></span>' : '';
     return '<article class="' + cls + '" data-id="' + OR.esc(key) + '"' + (isLocal ? ' data-local="1"' : '') + style + '>' + av +
       '<div class="c-main"><div class="c-head"><span class="c-name">' + OR.esc(name) + '</span>' +
       (isLocal ? '<span class="c-badge-local" title="Хранится только в этом браузере">локально</span>' : '') +
       '<span class="c-date">' + OR.esc(OR.dateRu(it.createdAt)) + '</span>' +
       (!deleted && (score !== 0 || forceScore) ? '<span class="c-score' + (score < 0 ? ' is-neg' : (score === 0 ? ' is-zero' : '')) + '" title="Оценка комментария">' + scoreText(score) + '</span>' : '') +
       (isLocal && !deleted ? '<button type="button" class="c-del" data-cm-del="' + OR.esc(key) + '" title="Удалить комментарий" aria-label="Удалить комментарий">×</button>' : '') +
-      '</div><div class="c-body">' + body + '</div></div></article>';
+      '</div>' + replyTo + '<div class="c-body">' + body + '</div></div></article>';
   };
 
   function previewText(it) {
@@ -251,27 +252,43 @@
     const rootKey = String(t.root.id);
     const replies = t.replies.map(function (r) { return r.it; }).filter(function (it) { return !!it; });
     if (!replies.length) return '';
-    const idx = Math.min(Number(this.preview[rootKey]) || 0, replies.length - 1);
-    const it = replies[idx];
-    const more = replies.length - 1 - idx;
-    return '<div class="c-branch-preview">' +
+    const it = replies[0];
+    const more = replies.length - 1;
+    return '<button type="button" class="c-branch-preview" data-cm-branch="' + OR.esc(rootKey) + '" aria-expanded="false" title="Открыть ветку ответов">' +
       '<span class="c-branch-prev-av">' + OR.avatarHtml(it) + '</span>' +
-      '<div class="c-branch-prev-body">' +
-        '<div class="c-branch-prev-head"><span class="c-branch-prev-name">' + OR.esc(it.userName || 'Читатель') + '</span>' +
-          (more > 0 ? '<button type="button" class="c-branch-more" data-cm-preview-more="' + OR.esc(rootKey) + '" title="Показать следующий ответ в превью">Ещё ' + more + '</button>' : '') +
-        '</div>' +
-        '<div class="c-branch-prev-text">' + OR.esc(previewText(it)) + '</div>' +
-      '</div>' +
-      '<button type="button" class="c-branch-open" data-cm-branch="' + OR.esc(rootKey) + '" aria-expanded="false" title="Открыть ветку ответов"><span class="c-branch-n">' + replies.length + '\u00A0' + OR.plural(replies.length, REPLIES) + '</span><span class="c-branch-open-lbl">Открыть</span>' + OR.icon('chev-down') + '</button>' +
-    '</div>';
+      '<span class="c-branch-prev-body">' +
+        '<span class="c-branch-prev-head"><span class="c-branch-prev-name">' + OR.esc(it.userName || 'Читатель') + '</span>' +
+          (more > 0 ? '<span class="c-branch-more" title="В ветке ещё ' + more + '">Ещё ' + more + '</span>' : '') +
+        '</span>' +
+        '<span class="c-branch-prev-text">' + OR.esc(previewText(it)) + '</span>' +
+      '</span>' +
+      '<span class="c-branch-open"><span class="c-branch-n">' + replies.length + '\u00A0' + OR.plural(replies.length, REPLIES) + '</span><span class="c-branch-open-lbl">Открыть</span>' + OR.icon('chev-down') + '</span>' +
+    '</button>';
   };
 
-  Comments.prototype.branchTreeHtml = function (nodes) {
+  /* Hub-style branch tree: dashed rail + −/+ toggle on the rail, reply items indented 32px per level,
+     each with «↳ parent» reply context. Level-1 toggle collapses the whole thread (data-cm-branch),
+     deeper toggles collapse their own sub-branch (data-cm-node). */
+  Comments.prototype.branchTreeHtml = function (nodes, level, parentName, rootKey) {
     const self = this;
     return (nodes || []).map(function (n) {
-      return '<div class="c-branch-node">' + self.itemHtml(n.it, 1, { forceScore: true }) +
-        (n.kids && n.kids.length ? '<div class="c-branch-kids">' + self.branchTreeHtml(n.kids) + '</div>' : '') +
-      '</div>';
+      const key = String(n.it.id);
+      const kids = n.kids || [];
+      const collapsed = self.collapsed.has(key);
+      const nm = n.it.isDeleted ? 'Удалённый комментарий' : (n.it.userName || 'Читатель');
+      const isRootLevel = level === 1;
+      let h = '<div class="c-branch' + (kids.length ? ' has-children' : '') + (collapsed ? ' is-collapsed' : '') + '" style="--lvl:' + level + '">';
+      if (isRootLevel || kids.length) {
+        const attr = isRootLevel ? 'data-cm-branch="' + OR.esc(rootKey) + '"' : 'data-cm-node="' + OR.esc(key) + '"';
+        const cnt = isRootLevel ? '' : kids.length + '\u00A0' + OR.plural(kids.length, REPLIES);
+        h += '<button type="button" class="c-branch-toggle" ' + attr + ' aria-expanded="' + (collapsed ? 'false' : 'true') + '" title="' + (collapsed ? 'Развернуть ветвь' : 'Свернуть ветвь') + '"' + (cnt ? ' aria-label="' + (collapsed ? 'Развернуть ' : 'Свернуть ') + cnt + '"' : '') + '>' + (collapsed ? '+' : '\u2212') + '</button>';
+      }
+      h += self.itemHtml(n.it, level, { forceScore: true, replyTo: parentName });
+      if (kids.length) {
+        h += '<div class="c-branch-children"' + (collapsed ? ' hidden' : '') + '>' + self.branchTreeHtml(kids, level + 1, nm, rootKey) + '</div>';
+      }
+      h += '</div>';
+      return h;
     }).join('');
   };
 
@@ -315,11 +332,8 @@
           html += self.branchPreviewHtml(t);
         } else {
           const n = replies.length;
-          html += '<div class="c-branch-full">' +
-            '<div class="c-branch-head"><span class="c-branch-title">Ответы <em>' + n + '</em></span>' +
-            '<button type="button" class="c-branch-collapse" data-cm-branch="' + OR.esc(rootKey) + '" aria-expanded="true" title="Свернуть ветку ответов">Свернуть' + OR.icon('chev-up') + '</button></div>' +
-            '<div class="c-branch-list">' + self.branchTreeHtml(t.tree) + '</div>' +
-          '</div>';
+          html += '<div class="c-thread-head"><div><strong>Ответы</strong><span>' + n + '\u00A0' + OR.plural(n, REPLIES) + '</span></div></div>' +
+            self.branchTreeHtml(t.tree, 1, t.root.userName || 'Читатель', rootKey);
         }
       }
       html += '</div>';
@@ -444,6 +458,8 @@
       }
     } else if (t.hasAttribute('data-cm-branch')) {
       toggleSet(this.expanded, String(t.getAttribute('data-cm-branch'))); changed = true;
+    } else if (t.hasAttribute('data-cm-node')) {
+      toggleSet(this.collapsed, String(t.getAttribute('data-cm-node'))); changed = true;
     }
     if (changed && (this.mode === 'ready' || this.mode === 'empty')) this.render();
   };
