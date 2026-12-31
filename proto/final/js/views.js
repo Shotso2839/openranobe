@@ -110,7 +110,7 @@
               '<b class="cont-title">' + E(c.book.title) + '</b>' +
               '<span class="cont-ch">' + I('book') + E(c.ch.title) + '</span>' +
               '<span class="cont-bar"><i style="width:' + c.pct + '%"></i></span>' +
-              '<span class="cont-meta"><span>Прочитано ' + c.pct + '%</span><span>Глава ' + OR.num(c.pos + 1) + ' из ' + OR.num(c.total) + '</span></span>' +
+              '<span class="cont-meta"><span>Прочитано ' + c.pct + '%</span><span>Глава ' + OR.num(c.pos + 1) + ' из ' + OR.num(c.total) + (c.chPct >= 3 ? ' · ' + c.chPct + '%' : '') + '</span></span>' +
             '</span>' +
             '<span class="cont-go">' + I('arrow-right') + '</span>' +
           '</a>';
@@ -204,7 +204,7 @@
         '<span class="s-progress" aria-hidden="true"><i style="width:' + Math.max(1.5, Math.min(100, entry.pct)).toFixed(2) + '%"></i></span>' +
       '</div>' +
       '<div class="s-title">' + E(b.title) + '</div>' +
-      '<div class="s-sub">' + E(OR.shortAuthor(b.author)) + '</div>' +
+      '<div class="s-sub">' + (entry.chPct >= 3 ? entry.chPct + '% главы · ' : '') + E(OR.shortAuthor(b.author)) + '</div>' +
     '</a>';
   }
   function shelfLib(shelf) {

@@ -303,28 +303,62 @@
     try { return localStorage.getItem(UI_KEY) != null; } catch (e) { return true; }
   };
 
-  /* ---------- storage: progress ---------- */
+  /* ---------- storage: progress + reading position ----------
+   * ranobe:progress = { "<bookId>": <chapterId> }  — the chapter where the reader stopped
+   * ranobe:pos      = { "<bookId>": { ch:<chapterId>, p:0..1, at:<ms> } } — scroll inside that chapter
+   *                   (p = share of the chapter text scrolled past, at = last read time for recency)
+   * Both keys are client-only. */
   const PROGRESS_KEY = 'ranobe:progress';
+  const POS_KEY = 'ranobe:pos';
+  function readObj(key) {
+    try {
+      const v = JSON.parse(localStorage.getItem(key) || 'null');
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    } catch (e) { return {}; }
+  }
+  function clamp01(v) { v = Number(v); return isFinite(v) ? Math.max(0, Math.min(1, v)) : 0; }
   OR.progress = {
     load: function () {
-      const out = {};
-      let raw = null;
-      try { raw = JSON.parse(localStorage.getItem(PROGRESS_KEY) || 'null'); } catch (e) { raw = null; }
-      if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-        Object.keys(raw).forEach(function (k) {
-          const bid = Number(k), cid = Number(raw[k]);
-          if (Number.isInteger(bid) && Number.isInteger(cid) && bid > 0 && cid > 0) out[bid] = cid;
-        });
-      }
+      const raw = readObj(PROGRESS_KEY), out = {};
+      Object.keys(raw).forEach(function (k) {
+        const bid = Number(k), cid = Number(raw[k]);
+        if (Number.isInteger(bid) && Number.isInteger(cid) && bid > 0 && cid > 0) out[bid] = cid;
+      });
       return out;
+    },
+    pos: function () {
+      const raw = readObj(POS_KEY), out = {};
+      Object.keys(raw).forEach(function (k) {
+        const e = raw[k], bid = Number(k), cid = Number(e && e.ch);
+        if (!Number.isInteger(bid) || bid <= 0 || !Number.isInteger(cid) || cid <= 0) return;
+        out[bid] = { ch: cid, p: clamp01(e.p), at: Number(e.at) || 0 };
+      });
+      return out;
+    },
+    /* Position for a book only when it belongs to the saved chapter; otherwise { ch, p: 0, at: 0 }. */
+    entry: function (bookId) {
+      const cid = OR.progress.load()[bookId];
+      if (!cid) return null;
+      const e = OR.progress.pos()[bookId];
+      return (e && e.ch === cid) ? e : { ch: cid, p: 0, at: 0 };
     },
     set: function (bookId, chapterId) {
       try {
-        let prev = {};
-        try { prev = JSON.parse(localStorage.getItem(PROGRESS_KEY) || '{}') || {}; } catch (e) { prev = {}; }
-        if (typeof prev !== 'object' || Array.isArray(prev)) prev = {};
-        prev[String(bookId)] = Number(chapterId);
+        chapterId = Number(chapterId);
+        const prev = readObj(PROGRESS_KEY);
+        prev[String(bookId)] = chapterId;
         localStorage.setItem(PROGRESS_KEY, JSON.stringify(prev));
+        const pos = readObj(POS_KEY), old = pos[String(bookId)];
+        const same = old && Number(old.ch) === chapterId;
+        pos[String(bookId)] = { ch: chapterId, p: same ? clamp01(old.p) : 0, at: Date.now() };
+        localStorage.setItem(POS_KEY, JSON.stringify(pos));
+      } catch (e) { /* ignore */ }
+    },
+    setPos: function (bookId, chapterId, p) {
+      try {
+        const pos = readObj(POS_KEY);
+        pos[String(bookId)] = { ch: Number(chapterId), p: clamp01(p), at: Date.now() };
+        localStorage.setItem(POS_KEY, JSON.stringify(pos));
       } catch (e) { /* ignore */ }
     }
   };
@@ -636,16 +670,21 @@
 
   OR.continueList = function () {
     const raw = OR.progress.load();
+    const posMap = OR.progress.pos();
     const out = [];
     Object.keys(raw).forEach(function (k) {
       const book = OR.getBook(k);
       if (!book) return;
       const idx = OR.flatIndex(book);
-      const pos = idx.byId.get(Number(raw[k]));
+      const cid = Number(raw[k]);
+      const pos = idx.byId.get(cid);
       if (pos === undefined) return;
-      out.push({ book: book, ch: idx.flat[pos].ch, vol: idx.flat[pos].vol, pos: pos, total: idx.flat.length, pct: OR.pct(pos + 1, idx.flat.length) });
+      const e = posMap[book.id] && posMap[book.id].ch === cid ? posMap[book.id] : null;
+      out.push({ book: book, ch: idx.flat[pos].ch, vol: idx.flat[pos].vol, pos: pos, total: idx.flat.length, pct: OR.pct(pos + 1, idx.flat.length), chPct: e ? Math.round(e.p * 100) : 0, at: e ? e.at : 0 });
     });
-    return out.reverse();
+    /* Most recently read book first; legacy entries without a timestamp keep their old order. */
+    out.sort(function (a, b) { return b.at - a.at; });
+    return out;
   };
 
   OR.counts = function (n, forms) { return OR.num(n) + NB + OR.plural(n, forms); };

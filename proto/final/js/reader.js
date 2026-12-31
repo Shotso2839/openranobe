@@ -683,6 +683,75 @@
     };
   }
 
+  /* Reading position inside the chapter: remember the scroll fraction (throttled) and restore it on return. */
+  let progressCleanup = null;
+  function setupProgress(root, bookId, chapterId, restoreP) {
+    if (progressCleanup) { progressCleanup(); progressCleanup = null; }
+    const el = root && root.querySelector('.r-content[data-content]');
+    if (!el) return;
+    let timer = 0, lastP = restoreP > 0 ? restoreP : -1, userMoved = false, disposed = false;
+    function scrollY() { return window.scrollY || window.pageYOffset || 0; }
+    function frac() {
+      const r = el.getBoundingClientRect();
+      const top = r.top + scrollY();
+      const max = r.height - window.innerHeight;
+      if (max <= 0) return 0;
+      return Math.max(0, Math.min(1, (scrollY() - top) / max));
+    }
+    function save() {
+      if (timer) { clearTimeout(timer); timer = 0; }
+      if (disposed) return;
+      const p = Math.round(frac() * 1000) / 1000;
+      if (p === lastP) return;
+      lastP = p;
+      OR.progress.setPos(bookId, chapterId, p);
+    }
+    function onScroll() {
+      if (timer) return;
+      timer = setTimeout(save, 260);
+    }
+    function onInput() { userMoved = true; }
+    function onHide() { if (document.visibilityState === 'hidden') save(); }
+    function applyRestore() {
+      if (disposed || userMoved || !el.isConnected) return;
+      const r = el.getBoundingClientRect();
+      const top = r.top + scrollY();
+      const max = r.height - window.innerHeight;
+      if (max <= 0) return;
+      window.scrollTo(0, Math.round(top + restoreP * max));
+    }
+    if (restoreP > 0) {
+      applyRestore();
+      requestAnimationFrame(applyRestore);
+      /* Images above the target may load late and shift the text — re-apply until the user scrolls. */
+      Array.prototype.forEach.call(el.querySelectorAll('img'), function (img) {
+        if (img.complete) return;
+        img.addEventListener('load', applyRestore);
+        img.addEventListener('error', applyRestore);
+      });
+      setTimeout(applyRestore, 350);
+      setTimeout(applyRestore, 1200);
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('wheel', onInput, { passive: true });
+    window.addEventListener('touchstart', onInput, { passive: true });
+    window.addEventListener('keydown', onInput);
+    window.addEventListener('pagehide', save);
+    document.addEventListener('visibilitychange', onHide);
+    progressCleanup = function () {
+      if (disposed) return;
+      save();
+      disposed = true;
+      if (timer) { clearTimeout(timer); timer = 0; }
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('wheel', onInput);
+      window.removeEventListener('touchstart', onInput);
+      window.removeEventListener('keydown', onInput);
+      window.removeEventListener('pagehide', save);
+      document.removeEventListener('visibilitychange', onHide);
+    };
+  }
+
   function libSubTitle() {
     if (!cur) return '';
     const base = 'Том ' + cur.item.vol.number + ' Глава ' + OR.chapNum(cur.ch);
@@ -894,7 +963,9 @@
     const chMeta = item.ch;
     const prevItem = pos > 0 ? idx.flat[pos - 1] : null;
     const nextItem = pos < total - 1 ? idx.flat[pos + 1] : null;
+    const prevEntry = OR.progress.entry(book.id);
     OR.progress.set(book.id, chMeta.id);
+    const restoreP = prevEntry && prevEntry.ch === chMeta.id ? prevEntry.p : 0;
     document.title = OR.cleanChapterTitle(chMeta) + ' — ' + book.title + ' — OpenRanobe';
 
     app.innerHTML = OR.views.skeleton({ name: 'reader' });
@@ -932,6 +1003,7 @@
     setupAutoHide(readerEl);
     if (sk === 'lib') setupMobileProgress(readerEl);
     else if (mobileProgCleanup) { mobileProgCleanup(); mobileProgCleanup = null; }
+    setupProgress(readerEl, book.id, chMeta.id, hasText ? restoreP : 0);
 
     /* inline chapter comments */
     if (available && cur.hasCmFile !== undefined) {
@@ -1008,6 +1080,7 @@
     if (resetRoot) {
       if (autoHideCleanup) { autoHideCleanup(); autoHideCleanup = null; }
       if (mobileProgCleanup) { mobileProgCleanup(); mobileProgCleanup = null; }
+      if (progressCleanup) { progressCleanup(); progressCleanup = null; }
       readerEl = null; cur = null;
       document.documentElement.classList.remove('no-scroll');
     }
