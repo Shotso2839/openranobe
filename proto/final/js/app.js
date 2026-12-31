@@ -302,27 +302,22 @@
   /* ---------- first-visit onboarding: bottom-docked panel, page stays visible and scrollable ---------- */
   let onboardSel = 'hub', onboardClosing = false;
   function onboardingHtml(sel) {
-    function card(kind, title, desc) {
+    function seg(kind, title, caption, logo) {
       const on = kind === sel;
-      return '<button type="button" class="onboard-card onboard-card-' + kind + (on ? ' is-sel' : '') + '" data-onboard-skin="' + kind + '" role="radio" aria-checked="' + (on ? 'true' : 'false') + '" tabindex="' + (on ? '0' : '-1') + '">' +
-        '<span class="onboard-prev">' + designPreview(kind) + '</span>' +
-        '<span class="onboard-txt"><b>' + title + '</b><span>' + desc + '</span></span>' +
-        '<span class="onboard-check" aria-hidden="true">' + I('check') + '</span>' +
+      return '<button type="button" class="onboard-seg onboard-seg-' + kind + (on ? ' is-sel' : '') + '" data-onboard-skin="' + kind + '" role="radio" aria-checked="' + (on ? 'true' : 'false') + '" tabindex="' + (on ? '0' : '-1') + '" title="' + title + ' — ' + caption + '">' +
+        '<img class="onboard-logo" src="assets/' + logo + '" alt="" width="26" height="26" draggable="false">' +
+        '<span class="onboard-seg-txt"><b>' + title + '</b><small>' + caption + '</small></span>' +
         '<span class="sr-only onboard-sr">' + (on ? 'выбрано' : 'не выбрано') + '</span>' +
       '</button>';
     }
     return '<div class="onboard" id="onboard">' +
-      '<div class="onboard-dialog" role="dialog" aria-modal="false" aria-labelledby="onboardTitle" aria-describedby="onboardSub" tabindex="-1">' +
-        '<div class="onboard-head"><div class="onboard-head-txt"><div class="onboard-eyebrow">OpenRanobe</div>' +
-          '<h2 id="onboardTitle">Выберите оформление</h2>' +
-          '<p id="onboardSub">Нажмите на карточку, чтобы примерить оформление · позже можно поменять в настройках</p></div>' +
-          '<button type="button" class="btn btn-primary onboard-confirm" id="onboardConfirm" data-act="onboard-confirm"' + (sel ? '' : ' disabled') + '>' + I('check') + 'Подтвердить</button>' +
+      '<div class="onboard-dialog onboard-dialog-seg" role="dialog" aria-modal="false" aria-labelledby="onboardTitle" tabindex="-1">' +
+        '<h2 id="onboardTitle" class="sr-only">Выберите оформление</h2>' +
+        '<div class="onboard-seg-group" role="radiogroup" aria-label="Оформление">' +
+          seg('hub', 'Хаб', 'дизайн в стиле RanobeHub', 'source-ranobehub.svg') +
+          seg('lib', 'Либ', 'дизайн в стиле RanobeLib', 'source-ranobelib.png') +
         '</div>' +
-        '<div class="onboard-cards" role="radiogroup" aria-label="Оформление">' +
-          card('hub', 'Хаб', 'Тёмный, в духе RanobeHub: оранжевый акцент, плотные карточки') +
-          card('lib', 'Либ', 'В духе RanobeLib: тёмно-синий, баннер-обложка, компактные списки') +
-        '</div>' +
-        '<div class="onboard-foot"><span class="onboard-foot-note">' + I('info') + '<span>Стрелки ← → переключают оформление, Enter подтверждает · страница доступна для прокрутки</span></span></div>' +
+        '<button type="button" class="btn btn-primary onboard-confirm" id="onboardConfirm" data-act="onboard-confirm">' + I('check') + 'Подтвердить</button>' +
       '</div></div>';
   }
   /* Live preview behind the modal: temporarily apply the selected skin (not persisted until «Подтвердить»). */
@@ -342,7 +337,7 @@
     onboardSel = kind;
     const dial = siteOverlays && siteOverlays.querySelector('.onboard-dialog');
     if (!dial) return;
-    dial.querySelectorAll('.onboard-card').forEach(function (b) {
+    dial.querySelectorAll('.onboard-seg').forEach(function (b) {
       const on = b.getAttribute('data-onboard-skin') === kind;
       b.classList.toggle('is-sel', on);
       b.setAttribute('aria-checked', on ? 'true' : 'false');
@@ -362,7 +357,7 @@
     siteOverlays.innerHTML = onboardingHtml(onboardSel);
     document.documentElement.classList.add('onboarding-live');
     document.documentElement.classList.remove('no-scroll');
-    const first = siteOverlays.querySelector('.onboard-card.is-sel');
+    const first = siteOverlays.querySelector('.onboard-seg.is-sel');
     if (first) { try { first.focus({ preventScroll: true }); } catch (e) { /* noop */ } }
   }
   function finishOnboarding(nextSkin) {

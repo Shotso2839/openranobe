@@ -825,3 +825,31 @@ html[data-skin="lib"] .toast .ic{color:var(--ok,#4caf50)}
   .hub-reader .r-head,.hub-reader .r-content,.hub-reader .r-pager,.hub-reader .r-quick,.hub-reader .r-comments,.c-thread-local,.tab-anim,.bc-search,.book-desc.is-open{animation:none!important}
   .book-volume-panel,.about-desc-wrap{transition:none!important}
 }
+
+/* =====================================================================
+   Batch 6 — onboarding v3: segmented logo buttons with site captions
+   (RanobeHub / RanobeLib logos + «дизайн в стиле …»), page stays visible
+   ===================================================================== */
+.onboard-dialog-seg{display:flex;align-items:center;gap:12px;width:min(720px,100%);padding:12px 14px;border-radius:18px}
+.onboard-seg-group{display:flex;gap:8px;flex:1;min-width:0}
+.onboard-seg{position:relative;flex:1;display:flex;align-items:center;justify-content:center;gap:10px;min-width:0;min-height:48px;padding:6px 12px;border-radius:12px;border:1px solid #2d323a;background:#1b1f25;color:#f2f3f5;font:inherit;cursor:pointer;transition:border-color .16s ease,background-color .16s ease,box-shadow .16s ease,color .16s ease}
+.onboard-seg:hover,.onboard-seg:focus-visible{border-color:#ff714c;background:#252a31;outline:none}
+.onboard-seg-lib:hover,.onboard-seg-lib:focus-visible{border-color:#42a5f5}
+.onboard-seg.is-sel{border-color:#ff714c;background:#34221e;color:#ffb199;box-shadow:0 0 0 1px rgba(255,113,76,.55),0 0 0 3px rgba(255,113,76,.12)}
+.onboard-seg-lib.is-sel{border-color:#42a5f5;background:rgba(66,165,245,.14);color:#9ed0ff;box-shadow:0 0 0 1px rgba(66,165,245,.55),0 0 0 3px rgba(66,165,245,.12)}
+.onboard-logo{flex:none;display:block;width:26px;height:26px;border-radius:7px;object-fit:cover}
+.onboard-seg-txt{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:0;line-height:1.15;text-align:left}
+.onboard-seg-txt b{font-size:14.5px;font-weight:750;letter-spacing:-.01em;color:inherit}
+.onboard-seg-txt small{font-size:10.5px;font-weight:500;color:#9299a3;white-space:nowrap}
+.onboard-seg.is-sel .onboard-seg-txt b{color:#fff}
+.onboard-seg.is-sel .onboard-seg-txt small{color:inherit;opacity:.82}
+.onboard-dialog-seg .onboard-confirm{flex:none;min-width:150px;height:48px;padding:0 20px;border-radius:12px;font-size:14.5px}
+@media (max-width:620px){
+  .onboard-dialog.onboard-dialog-seg{width:100%;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px));border-radius:18px 18px 0 0;gap:8px}
+  .onboard-seg-group{width:100%}
+  .onboard-seg{padding:6px 8px;gap:7px;min-height:46px}
+  .onboard-logo{width:24px;height:24px}
+  .onboard-seg-txt b{font-size:13.5px}
+  .onboard-seg-txt small{font-size:9.5px}
+  .onboard-dialog-seg .onboard-confirm{width:100%;min-width:0;height:44px}
+}
